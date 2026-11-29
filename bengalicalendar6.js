@@ -1,4 +1,4 @@
-var VS_YT_VIDEO_URL = "MfLlDGZTVuc";
+var VS_YT_VIDEO_URL = "D1aLFiT41dE";
 
   var VS_VALID_API_KEYS = [
     "VSLIP-84K9-M2XQ-71PA",
