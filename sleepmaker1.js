@@ -680,22 +680,53 @@
   })();
 
   // =========================================================================
-  // মূল ভোটার স্লিপ টুল কন্ট্রোলার
+  // মূল ভোটার স্লিপ টুল কন্ট্রোলার (৪/৬/৮ স্লিপ + বাংলা ফন্ট + পোস্টার + প্রতি ফিল্ড ফন্ট কন্ট্রোল)
   // =========================================================================
   (function () {
     var root = document.getElementById("vslip");
     if (!root) return;
 
     var n2bn = VSCore.n2bn;
-    var S = { voters: [], info: {}, view: [], pg: 0, PS: 25, img: { photo: "", symbol: "" }, tpl: "1", pdfCancel: false, apiUnlocked: false };
-    var fontUrl = "https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700&display=swap";
+    var DEFAULT_FSCALES = {
+      name: 100, sym: 100, pos: 100, title: 100,
+      date: 100, center: 100, slogan: 100, appeal: 100,
+      area: 100, voter: 100
+    };
+    var S = {
+      voters: [], info: {}, view: [], pg: 0, PS: 25,
+      img: { photo: "", symbol: "", poster: "" },
+      tpl: "1", mode: "poster", pdfCancel: false, apiUnlocked: false,
+      fscales: {
+        name: 100, sym: 100, pos: 100, title: 100,
+        date: 100, center: 100, slogan: 100, appeal: 100,
+        area: 100, voter: 100
+      }
+    };
 
-    try {
-      var lk = document.createElement("link");
-      lk.rel = "stylesheet";
-      lk.href = fontUrl;
-      document.head.appendChild(lk);
-    } catch (err) {}
+    // বাংলা ওয়েব ফন্ট (সোলায়মান লিপি, কালপুরুষ, নিকষ, হিন্দ সিলিগুড়ি)
+    var FONT_URLS = [
+      "https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700&display=swap",
+      "https://fonts.maateen.me/solaiman-lipi/font.css",
+      "https://fonts.maateen.me/kalpurush/font.css",
+      "https://fonts.maateen.me/nikosh/font.css"
+    ];
+    var FONT_MAP = {
+      "SolaimanLipi": "'SolaimanLipi', 'Noto Sans Bengali', sans-serif",
+      "Kalpurush": "'Kalpurush', 'Noto Sans Bengali', serif",
+      "Nikosh": "'Nikosh', 'Noto Sans Bengali', sans-serif",
+      "Hind": "'Hind Siliguri', 'Noto Sans Bengali', 'SolaimanLipi', sans-serif"
+    };
+
+    FONT_URLS.forEach(function (u) {
+      try {
+        if (!document.querySelector('link[href="' + u + '"]')) {
+          var lk = document.createElement("link");
+          lk.rel = "stylesheet";
+          lk.href = u;
+          document.head.appendChild(lk);
+        }
+      } catch (err) {}
+    });
 
     var demoVoter = {
       sl: "০০১", vno: "১৯৯৯০০০০০০০০১", name: "ভোটারের নাম",
@@ -721,6 +752,49 @@
       t.style.display = "block";
       clearTimeout(toastTimer);
       toastTimer = setTimeout(function () { t.style.display = "none"; }, 2800);
+    }
+
+    // =========================================================================
+    // প্রতি ফিল্ডের ফন্ট সাইজ (+/-) আপডেট ও UI সিঙ্ক
+    // =========================================================================
+    function syncFsControlsUI() {
+      qsa(".vs-fs-ctrl[data-fs]").forEach(function (ctrl) {
+        var key = ctrl.getAttribute("data-fs");
+        var val = S.fscales[key] || 100;
+        var span = ctrl.querySelector(".vs-fs-val");
+        if (span) span.textContent = n2bn(val) + "%";
+      });
+    }
+
+    function changeFieldScale(key, delta) {
+      if (!(key in S.fscales)) S.fscales[key] = 100;
+      var next = (delta === 0) ? 100 : (S.fscales[key] + delta);
+      if (next < 60) next = 60;
+      if (next > 180) next = 180;
+      S.fscales[key] = next;
+      syncFsControlsUI();
+      schedulePreview();
+    }
+
+    // =========================================================================
+    // মোড সুইচার (সাধারণ স্লিপ বনাম কাস্টম পোস্টার স্লিপ)
+    // =========================================================================
+    function setSlipMode(mode) {
+      S.mode = (mode === "poster") ? "poster" : "standard";
+      var isPoster = (S.mode === "poster");
+
+      qsa("#vs-mode-tabs .vs-mode-tab").forEach(function (btn) {
+        btn.classList.toggle("on", btn.getAttribute("data-mode") === S.mode);
+      });
+
+      var posterSec = qs("#vs-poster-sec");
+      if (posterSec) posterSec.style.display = isPoster ? "block" : "none";
+
+      qsa(".vs-std-only").forEach(function (el) {
+        el.style.display = isPoster ? "none" : "";
+      });
+
+      schedulePreview();
     }
 
     // =========================================================================
@@ -845,16 +919,35 @@
         c[el.getAttribute("data-k")] = el.type === "checkbox" ? el.checked : el.value;
       });
       c.tpl = S.tpl;
+      c.mode = S.mode;
+      c.fscales = {};
+      for (var k in DEFAULT_FSCALES) {
+        c.fscales[k] = S.fscales[k] || 100;
+      }
       return c;
     }
 
     function imgTag(src) { return src ? '<img alt="" src="' + src + '">' : ""; }
 
+    function buildFsVars(fsObj) {
+      var f = fsObj || DEFAULT_FSCALES;
+      return "--fs-title:" + ((f.title || 100) / 100) +
+        ";--fs-name:" + ((f.name || 100) / 100) +
+        ";--fs-pos:" + ((f.pos || 100) / 100) +
+        ";--fs-sym:" + ((f.sym || 100) / 100) +
+        ";--fs-slogan:" + ((f.slogan || 100) / 100) +
+        ";--fs-voter:" + ((f.voter || 100) / 100) +
+        ";--fs-area:" + ((f.area || 100) / 100) +
+        ";--fs-center:" + ((f.center || 100) / 100) +
+        ";--fs-date:" + ((f.date || 100) / 100) +
+        ";--fs-appeal:" + ((f.appeal || 100) / 100);
+    }
+
     function renderSlip(v, c, isPrev) {
-      var cn = c.name ? esc(c.name) : (isPrev ? '<span style="color:#aaa">প্রার্থীর নাম</span>' : "");
-      var o = c.sym ? c.sym + " মার্কায় ভোট দিন" : (isPrev ? "… মার্কায় ভোট দিন" : "");
-      var ph = S.img.photo ? imgTag(S.img.photo) : (isPrev ? "<i>প্রার্থীর<br>ছবি</i>" : "");
-      var sy = S.img.symbol ? imgTag(S.img.symbol) : (isPrev ? "<i>মার্কার<br>ছবি</i>" : "");
+      var pp = parseInt(c.perPage, 10) || 8;
+      var basePt = (pp === 4) ? 10.8 : (pp === 6 ? 9.6 : 8.6);
+      var ff = FONT_MAP[c.font] || FONT_MAP["SolaimanLipi"];
+      var fsVars = buildFsVars(c.fscales);
       var dt = c.date ? "ভোটের তারিখ: " + c.date : "";
       var ct = c.center ? "ভোটকেন্দ্র: " + c.center : "";
 
@@ -879,34 +972,71 @@
       if (extra.length) rows.push('<div class="vr"><span class="fit">' + esc(extra.join("   |   ")) + "</span></div>");
 
       if (c.s_addr) addRow("ঠিকানা:", v.addr);
-      if (c.s_area && c.area) addRow("ভোটার এলাকা:", c.area);
+      if (c.s_area && c.area) addRow("ভোটার এলাকা:", c.area, "vr-area");
 
-      return '<div class="vs-slip vs-t' + c.tpl + '" style="--ac:' + esc(c.color) + ";--ac2:" + esc(c.color2) + ";font-size:calc(8.6pt*" + c.fs / 100 + ')">' +
+      var computedFontSize = basePt.toFixed(2) + "pt";
+
+      // ফুটার লাইন: উপরের লাইনে ভোটের তারিখ, তার নিচের লাইনে ভোটকেন্দ্র
+      var ftHtml = "";
+      if (dt) ftHtml += '<div class="fd"><span class="fit">' + esc(dt) + "</span></div>";
+      if (ct) ftHtml += '<div class="fc"><span class="fit">' + esc(ct) + "</span></div>";
+
+      // Custom Poster Mode Render
+      if (c.mode === "poster") {
+        var pFit = c.pfit || "fill";
+        var pHeight = Math.max(26, Math.min(64, parseInt(c.ph, 10) || 46));
+        var pImg = S.img.poster
+          ? '<img alt="" src="' + S.img.poster + '" style="object-fit:' + esc(pFit) + '">'
+          : (isPrev ? '<div class="vs-p-empty">কাস্টম পোস্টার আপলোড করুন<small>২নং ধাপ থেকে পোস্টার যুক্ত করুন</small></div>' : "");
+        return '<div class="vs-slip vs-tp" style="--ac:' + esc(c.color) + ";" + fsVars + ";font-family:" + ff + ";font-size:" + computedFontSize + '">' +
+          '<div class="pbox" style="height:' + pHeight + '%">' + pImg + '</div>' +
+          '<div class="vb fitbox">' + rows.join("") + '</div>' +
+          (ftHtml ? '<div class="ft">' + ftHtml + "</div>" : "") +
+        "</div>";
+      }
+
+      // Standard Mode Render (4 Templates)
+      if (c.appeal) ftHtml += '<div class="ap"><span class="fit">' + esc(c.appeal) + "</span></div>";
+
+      var cn = c.name ? esc(c.name) : (isPrev ? '<span style="color:#aaa">প্রার্থীর নাম</span>' : "");
+      var o = c.sym ? c.sym + " মার্কায় ভোট দিন" : (isPrev ? "… মার্কায় ভোট দিন" : "");
+      var ph = S.img.photo ? imgTag(S.img.photo) : (isPrev ? "<i>প্রার্থীর<br>ছবি</i>" : "");
+      var sy = S.img.symbol ? imgTag(S.img.symbol) : (isPrev ? "<i>মার্কার<br>ছবি</i>" : "");
+
+      return '<div class="vs-slip vs-t' + c.tpl + '" style="--ac:' + esc(c.color) + ";--ac2:" + esc(c.color2) + ";" + fsVars + ";font-family:" + ff + ";font-size:" + computedFontSize + '">' +
         '<div class="hd"><span class="fit">' + esc(c.title) + '</span></div>' +
         '<div class="cand"><div class="ph">' + ph + '</div><div class="mid"><div class="cn fit">' + cn + '</div><div class="cp fit">' + esc(c.pos) + '</div><div class="vt fit">' + esc(o) + '</div><div class="sl fitbox">' + esc(c.slogan) + '</div></div><div class="sy">' + sy + '</div></div>' +
         '<div class="vb fitbox">' + rows.join("") + '</div>' +
-        '<div class="ft fitbox">' + (ct || dt ? '<div class="fr">' + (ct ? '<span class="fit">' + esc(ct) + "</span>" : "") + (dt ? '<span class="fit">' + esc(dt) + "</span>" : "") + "</div>" : "") + (c.appeal ? '<div class="ap">' + esc(c.appeal) + "</div>" : "") + "</div></div>";
+        '<div class="ft">' + ftHtml + "</div></div>";
     }
 
     function renderSinglePageHtml(pageVoters, c, isPrev) {
+      var pp = parseInt(c.perPage, 10) || 8;
       var m = Math.max(0, Math.min(12, parseFloat(c.margin) || 0));
       var sc = Math.min((210 - 2 * m) / 210, (297 - 2 * m) / 297);
       var cells = "";
       for (var j = 0; j < pageVoters.length; j++) {
         cells += '<div class="vs-cell">' + renderSlip(pageVoters[j], c, isPrev) + "</div>";
       }
-      return '<div class="vs-page' + (c.cut ? " cut" : "") + '" style="--m:' + m + "mm;--s:" + sc + '"><div class="vs-pin">' + cells + "</div></div>";
+      return '<div class="vs-page p' + pp + (c.cut ? " cut" : "") + '" style="--m:' + m + "mm;--s:" + sc + '"><div class="vs-pin">' + cells + "</div></div>";
     }
 
     function renderPages(list, c, isPrev) {
+      var pp = parseInt(c.perPage, 10) || 8;
       var pages = [];
-      for (var i = 0; i < list.length; i += 8) {
-        pages.push(renderSinglePageHtml(list.slice(i, i + 8), c, isPrev));
+      for (var i = 0; i < list.length; i += pp) {
+        pages.push(renderSinglePageHtml(list.slice(i, i + pp), c, isPrev));
       }
       return pages.join("");
     }
 
-    // Ultra-Fast O(N) Single-Pass Text Fit
+    function makeDemoList(pp) {
+      var arr = [];
+      for (var i = 0; i < pp; i++) arr.push(demoVoter);
+      return arr;
+    }
+
+    // Ultra-Fast O(N) Single-Pass Text Fit (প্রতি ফিল্ডের +/- ফন্ট সাইজ অক্ষুণ্ণ রাখবে)
     function fitAll(scopeEl, viewWin) {
       var win = viewWin || (scopeEl.ownerDocument ? scopeEl.ownerDocument.defaultView : window) || window;
       var fits = scopeEl.querySelectorAll(".vs-slip .fit");
@@ -917,12 +1047,13 @@
         var cw = el.clientWidth;
         var sw = el.scrollWidth;
         if (cw && sw > cw + 1) {
-          var ratio = Math.floor((cw / sw) * 98);
-          if (ratio >= 60) {
-            el.style.fontSize = ratio + "%";
+          var curPx = parseFloat(win.getComputedStyle(el).fontSize) || 12;
+          var scale = (cw / sw) * 0.98;
+          if (scale >= 0.52) {
+            el.style.fontSize = (curPx * scale).toFixed(1) + "px";
           } else {
             el.style.whiteSpace = "normal";
-            el.style.fontSize = "82%";
+            el.style.fontSize = (curPx * 0.72).toFixed(1) + "px";
           }
         }
       }
@@ -971,20 +1102,25 @@
       clearTimeout(pTimer);
       pTimer = setTimeout(function () {
         var c = getCfg();
+        var pp = parseInt(c.perPage, 10) || 8;
+        qsa("#vs-poster-guide .vs-pg-item").forEach(function (el) {
+          el.classList.toggle("on", el.getAttribute("data-pg") === String(pp));
+        });
+        var maxPrev = pp;
         var sel = selectedVoters();
         var isEmpty = !S.voters.length;
-        var list = isEmpty ? [demoVoter, demoVoter, demoVoter, demoVoter, demoVoter, demoVoter, demoVoter, demoVoter] : sel.slice(0, 16);
+        var list = isEmpty ? makeDemoList(pp) : sel.slice(0, maxPrev);
         qs("#vs-scale").innerHTML = renderPages(list, c, true);
 
         refreshPreviewLayout();
         if (document.fonts && document.fonts.ready) document.fonts.ready.then(refreshPreviewLayout);
 
         var cnt = sel.length;
-        var pgs = Math.ceil(cnt / 8);
-        qs("#vs-pcount").textContent = isEmpty ? "(নমুনা — PDF লোড হয়নি)" : "(" + n2bn(cnt) + " টি স্লিপ, " + n2bn(pgs) + " পাতা)";
+        var pgs = Math.ceil(cnt / pp);
+        qs("#vs-pcount").textContent = isEmpty ? "(নমুনা — প্রতি পাতায় " + n2bn(pp) + "টি স্লিপ)" : "(" + n2bn(cnt) + " টি স্লিপ, " + n2bn(pgs) + " পাতা)";
         qs("#vs-pnote").textContent = isEmpty
-          ? "এটি নমুনা প্রিভিউ। ওপরে PDF আপলোড করলে আসল ভোটারদের স্লিপ দেখাবে।"
-          : (cnt > 16 ? "প্রিভিউতে প্রথম ২ পাতা দেখানো হচ্ছে। প্রিন্ট বা PDF ডাউনলোডে নির্বাচিত সব " + n2bn(cnt) + " টি স্লিপ (" + n2bn(pgs) + " পাতা) আসবে।" : "সব " + n2bn(cnt) + " টি স্লিপ প্রিভিউতে দেখানো হচ্ছে।");
+          ? "এটি নমুনা প্রিভিউ (প্রতি পাতায় " + n2bn(pp) + "টি স্লিপ)। ওপরে PDF আপলোড করলে আসল ভোটারদের স্লিপ দেখাবে।"
+          : (cnt > maxPrev ? "প্রিভিউতে প্রথম ১ পাতা দেখানো হচ্ছে। প্রিন্ট বা PDF ডাউনলোডে নির্বাচিত সব " + n2bn(cnt) + " টি স্লিপ (" + n2bn(pgs) + " পাতা) আসবে।" : "সব " + n2bn(cnt) + " টি স্লিপ প্রিভিউতে দেখানো হচ্ছে।");
 
         try { localStorage.setItem("vslip_cfg", JSON.stringify(c)); } catch (err) {}
       }, 90);
@@ -1000,7 +1136,8 @@
 
       var sel = selectedVoters();
       var c = getCfg();
-      var list = sel.length ? sel : (S.voters.length ? [] : [demoVoter, demoVoter, demoVoter, demoVoter, demoVoter, demoVoter, demoVoter, demoVoter]);
+      var pp = parseInt(c.perPage, 10) || 8;
+      var list = sel.length ? sel : (S.voters.length ? [] : makeDemoList(pp));
       if (!list.length) {
         showToast("প্রিন্টের জন্য কোনো ভোটার নির্বাচিত নেই।");
         return;
@@ -1022,8 +1159,9 @@
 
         var doc = ifr.contentWindow.document;
         var slipCss = document.getElementById("vs-slipcss").textContent;
+        var fontLinks = FONT_URLS.map(function (u) { return '<link rel="stylesheet" href="' + u + '">'; }).join("");
         doc.open();
-        doc.write('<!doctype html><html><head><meta charset="utf-8"><title>ভোটার স্লিপ</title><link rel="stylesheet" href="' + fontUrl + '"><style>@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}' + slipCss + "</style></head><body>" + renderPages(list, c, false) + "</body></html>");
+        doc.write('<!doctype html><html><head><meta charset="utf-8"><title>ভোটার স্লিপ</title>' + fontLinks + '<style>@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}' + slipCss + "</style></head><body>" + renderPages(list, c, false) + "</body></html>");
         doc.close();
 
         var printed = false;
@@ -1042,9 +1180,9 @@
         }
 
         var fts = doc.fonts;
-        var waitFonts = fts && fts.ready ? Promise.race([fts.ready, new Promise(function (r) { setTimeout(r, 450); })]) : Promise.resolve();
-        waitFonts.then(function () { setTimeout(firePrint, 60); });
-        setTimeout(firePrint, 800);
+        var waitFonts = fts && fts.ready ? Promise.race([fts.ready, new Promise(function (r) { setTimeout(r, 600); })]) : Promise.resolve();
+        waitFonts.then(function () { setTimeout(firePrint, 80); });
+        setTimeout(firePrint, 1000);
       }, 25);
     }
 
@@ -1076,13 +1214,14 @@
 
       var sel = selectedVoters();
       var c = getCfg();
-      var list = sel.length ? sel : (S.voters.length ? [] : [demoVoter, demoVoter, demoVoter, demoVoter, demoVoter, demoVoter, demoVoter, demoVoter]);
+      var pp = parseInt(c.perPage, 10) || 8;
+      var list = sel.length ? sel : (S.voters.length ? [] : makeDemoList(pp));
       if (!list.length) {
         showToast("PDF ডাউনলোডের জন্য কোনো ভোটার নির্বাচিত নেই।");
         return;
       }
 
-      var totalPgs = Math.ceil(list.length / 8);
+      var totalPgs = Math.ceil(list.length / pp);
       var dlBtn = qs("#vs-dl-pdf");
       var prBtn = qs("#vs-print");
       var progBox = qs("#vs-pdf-prog");
@@ -1129,7 +1268,7 @@
           progBar.style.width = pct + "%";
           progTxt.textContent = "অপেক্ষা করুন.. পিডিএফ তৈরি হচ্ছে: পাতা " + n2bn(pgIdx + 1) + " / " + n2bn(totalPgs) + " (" + n2bn(pct) + "%)";
 
-          var chunk = list.slice(pgIdx * 8, (pgIdx + 1) * 8);
+          var chunk = list.slice(pgIdx * pp, (pgIdx + 1) * pp);
           stage.innerHTML = renderSinglePageHtml(chunk, c, false);
           fitAll(stage, window);
 
@@ -1167,19 +1306,19 @@
       var url = URL.createObjectURL(file);
       var im = new Image();
       im.onload = function () {
-        var maxDim = key === "photo" ? 700 : 600;
+        var maxDim = key === "poster" ? 1400 : (key === "photo" ? 700 : 600);
         var sc = Math.min(1, maxDim / Math.max(im.width, im.height));
         var cv = document.createElement("canvas");
         cv.width = Math.round(im.width * sc);
         cv.height = Math.round(im.height * sc);
         var ctx = cv.getContext("2d");
-        if (key === "photo") {
+        if (key === "photo" || key === "poster") {
           ctx.fillStyle = "#fff";
           ctx.fillRect(0, 0, cv.width, cv.height);
         }
         ctx.drawImage(im, 0, 0, cv.width, cv.height);
         URL.revokeObjectURL(url);
-        var dataUrl = cv.toDataURL(key === "photo" ? "image/jpeg" : "image/png", 0.92);
+        var dataUrl = cv.toDataURL(key === "symbol" ? "image/png" : "image/jpeg", 0.94);
         setImg(key, dataUrl);
       };
       im.onerror = function () {
@@ -1194,12 +1333,16 @@
       var th = qs("#vs-" + key + "-th");
       var clr = qs("#vs-" + key + "-clr");
       if (src) {
-        th.innerHTML = '<img alt="" src="' + src + '">';
+        if (th) th.innerHTML = '<img alt="" src="' + src + '">';
         if (clr) clr.style.display = "inline-flex";
       } else {
-        th.innerHTML = key === "photo"
-          ? '<i class="fa-solid fa-user-tie vs-media-empty-ic"></i>'
-          : '<i class="fa-solid fa-award vs-media-empty-ic"></i>';
+        if (th) {
+          th.innerHTML = key === "photo"
+            ? '<i class="fa-solid fa-user-tie vs-media-empty-ic"></i>'
+            : (key === "poster"
+              ? '<i class="fa-solid fa-panorama vs-media-empty-ic"></i>'
+              : '<i class="fa-solid fa-award vs-media-empty-ic"></i>');
+        }
         if (clr) clr.style.display = "none";
       }
       schedulePreview();
@@ -1411,12 +1554,13 @@
       qs("#vs-pi").textContent = "পাতা " + n2bn(S.pg + 1) + " / " + n2bn(totalPgs) + " (" + n2bn(S.view.length) + " জন)";
     }
 
+    // Restore Saved Config
     try {
       var saved = JSON.parse(localStorage.getItem("vslip_cfg") || "null");
       if (saved) {
         qsa("[data-k]").forEach(function (el) {
           var k = el.getAttribute("data-k");
-          if (k in saved && k !== "area") {
+          if (k in saved && k !== "area" && k !== "font") {
             if (el.type === "checkbox") el.checked = !!saved[k];
             else el.value = saved[k];
           }
@@ -1427,8 +1571,33 @@
             b.classList.toggle("on", b.getAttribute("data-t") === S.tpl);
           });
         }
+
+        if (saved.fscales && typeof saved.fscales === "object") {
+          for (var fk in DEFAULT_FSCALES) {
+            var v = parseInt(saved.fscales[fk], 10);
+            if (v >= 60 && v <= 180) S.fscales[fk] = v;
+          }
+        }
       }
     } catch (err) {}
+
+    // Per-Field Font Size (- / + / Reset) Listeners
+    qsa(".vs-fs-ctrl[data-fs]").forEach(function (ctrl) {
+      var key = ctrl.getAttribute("data-fs");
+      qsa(".vs-fs-btn", ctrl).forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var d = parseInt(btn.getAttribute("data-d"), 10) || 0;
+          changeFieldScale(key, d);
+        });
+      });
+      var valSpan = ctrl.querySelector(".vs-fs-val");
+      if (valSpan) {
+        valSpan.addEventListener("click", function () {
+          changeFieldScale(key, 0);
+        });
+      }
+    });
+    syncFsControlsUI();
 
     // YouTube Popup Event Listeners
     var ytOpenBtn = qs("#vs-open-yt");
@@ -1441,6 +1610,13 @@
         if (e.target === ytModal) closeVsYtPopup();
       });
     }
+
+    // Mode Tabs Listeners (Standard vs Custom Poster)
+    qsa("#vs-mode-tabs .vs-mode-tab").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        setSlipMode(btn.getAttribute("data-mode"));
+      });
+    });
 
     // API Key Event Listeners
     var apiBtn = document.getElementById("vs-api-verify");
@@ -1476,23 +1652,27 @@
 
     qs("#vs-photo").addEventListener("change", function (e) { handleImage(e.target.files[0], "photo"); });
     qs("#vs-symbol").addEventListener("change", function (e) { handleImage(e.target.files[0], "symbol"); });
+    var posterIn = qs("#vs-poster");
+    if (posterIn) posterIn.addEventListener("change", function (e) { handleImage(e.target.files[0], "poster"); });
 
     qsa("[data-clear]").forEach(function (b) {
       b.addEventListener("click", function () {
         var k = b.getAttribute("data-clear");
-        qs("#vs-" + k).value = "";
+        var inpEl = qs("#vs-" + k);
+        if (inpEl) inpEl.value = "";
         setImg(k, "");
       });
     });
 
     qsa("[data-k]").forEach(function (el) {
       el.addEventListener("input", function () {
-        if (el.getAttribute("data-k") === "fs") qs("#vs-fsv").textContent = n2bn(el.value) + "%";
+        var k = el.getAttribute("data-k");
+        if (k === "ph" && qs("#vs-phv")) qs("#vs-phv").textContent = n2bn(el.value) + "%";
         schedulePreview();
       });
       el.addEventListener("change", schedulePreview);
     });
-    qs("#vs-fsv").textContent = n2bn(qs("[data-k=fs]").value) + "%";
+    if (qs("[data-k=ph]") && qs("#vs-phv")) qs("#vs-phv").textContent = n2bn(qs("[data-k=ph]").value) + "%";
 
     qsa("#vs-tpls button").forEach(function (b) {
       b.addEventListener("click", function () {
@@ -1548,7 +1728,7 @@
     qs("#vs-dl-pdf").addEventListener("click", doDownloadPdf);
     qs("#vs-pdf-cancel").addEventListener("click", function () { S.pdfCancel = true; });
 
-    schedulePreview();
+    setSlipMode(S.mode);
     window.__vs = { S: S, handlePdf: handlePdfFiles, fitAll: fitAll, cfg: getCfg, refresh: refreshPreviewLayout, syncApi: syncApiLockUI };
   })();
 
@@ -1626,7 +1806,7 @@
   })();
 
 
-// লিংকে #open-voter-slip থাকলে অটোমেটিক ভোটার স্লিপ টুল ওপেন হবে
+  // লিংকে #open-voter-slip থাকলে অটোমেটিক ভোটার স্লিপ টুল ওপেন হবে
   if (window.location.hash === "#open-voter-slip") {
     window.addEventListener("load", function () {
       setTimeout(function () {
