@@ -1,3 +1,22 @@
+
+  // ডোমেইন লক প্রোটেকশন (শুধু idcardscannerpro.com-এই চলবে)
+  var __VS_ALLOWED = ["idcardscannerpro.com", "www.idcardscannerpro.com"];
+  function __vsCheckDomain() {
+    var host = String(window.location.hostname || "").toLowerCase();
+    if (__VS_ALLOWED.indexOf(host) === -1) {
+      try {
+        var m = document.getElementById("voterSlipModal");
+        if (m && m.parentNode) m.parentNode.removeChild(m);
+      } catch (e) {}
+      window.location.replace("https://www.idcardscannerpro.com/");
+      return false;
+    }
+    return true;
+  }
+  if (!__vsCheckDomain()) {
+    throw new Error("Unauthorized domain");
+  }
+
   function openVsYtPopup() {
     var modal = document.getElementById("vs-yt-modal");
     var wrap = document.getElementById("vs-yt-wrap");
@@ -21,6 +40,7 @@
 
   // ভোটার স্লিপ জেনারেটর মোডাল অ্যাক্টিভেশন
   function openVoterSlipModal() {
+      if (!__vsCheckDomain()) return;
       if (typeof setActiveMode === 'function') setActiveMode('mode-voter-slip');
       var modal = document.getElementById('voterSlipModal');
       if (modal) {
@@ -1155,7 +1175,7 @@
       }, 90);
     }
 
-    // Blazing-Fast Instant Print Engine (Protected by API Key + Anti-Freeze Guard)
+    // Universal Cross-Browser Print Engine (Chunked DOM — Unlimited Pages, Zero String Limit Error)
     function doPrint() {
       if (!isApiUnlocked()) {
         syncApiLockUI();
@@ -1186,7 +1206,7 @@
         printBtn.innerHTML = resetBtnHtml;
       }
 
-      var safetyTimer = setTimeout(resetPrintBtn, 2500);
+      var safetyTimer = setTimeout(resetPrintBtn, 6000);
 
       setTimeout(function () {
         try {
@@ -1212,8 +1232,14 @@
 
           var fontLink = '<link rel="stylesheet" href="' + activeFontUrl + '">';
           doc.open();
-          doc.write('<!doctype html><html><head><meta charset="utf-8"><title>ভোটার স্লিপ</title>' + fontLink + '<style>@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}' + slipCss + "</style></head><body>" + renderPages(list, c, false) + "</body></html>");
+          doc.write('<!doctype html><html><head><meta charset="utf-8"><title>ভোটার স্লিপ</title>' + fontLink + '<style>@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}' + slipCss + "</style></head><body></body></html>");
           doc.close();
+
+          // ২০ পাতা করে চাঙ্কে যোগ করা (যত হাজার ভোটারই হোক কখনো Invalid string length আসবে না)
+          var chunkSize = pp * 20;
+          for (var idx = 0; idx < list.length; idx += chunkSize) {
+            doc.body.insertAdjacentHTML("beforeend", renderPages(list.slice(idx, idx + chunkSize), c, false));
+          }
 
           var printed = false;
           function firePrint() {
@@ -1232,10 +1258,10 @@
 
           var fts = doc.fonts;
           var waitFonts = (fts && fts.ready)
-            ? Promise.race([fts.ready, new Promise(function (r) { setTimeout(r, 220); })])
+            ? Promise.race([fts.ready, new Promise(function (r) { setTimeout(r, 250); })])
             : Promise.resolve();
-          waitFonts.then(function () { setTimeout(firePrint, 15); }).catch(firePrint);
-          setTimeout(firePrint, 450);
+          waitFonts.then(function () { setTimeout(firePrint, 30); }).catch(firePrint);
+          setTimeout(firePrint, 550);
         } catch (err) {
           clearTimeout(safetyTimer);
           resetPrintBtn();
@@ -1373,6 +1399,7 @@
       });
     }
 
+    // Ultra-Lightweight Blob URL Image Handler (Zero String Limit Error on 5000+ Slips)
     function handleImage(file, key) {
       if (!file) return;
       var url = URL.createObjectURL(file);
@@ -1390,8 +1417,21 @@
         }
         ctx.drawImage(im, 0, 0, cv.width, cv.height);
         URL.revokeObjectURL(url);
-        var dataUrl = cv.toDataURL(key === "symbol" ? "image/png" : "image/jpeg", 0.94);
-        setImg(key, dataUrl);
+
+        var mime = (key === "symbol") ? "image/png" : "image/jpeg";
+        var qual = (key === "symbol") ? undefined : 0.92;
+
+        if (cv.toBlob) {
+          cv.toBlob(function (blob) {
+            if (blob) {
+              setImg(key, URL.createObjectURL(blob));
+            } else {
+              setImg(key, cv.toDataURL(mime, qual));
+            }
+          }, mime, qual);
+        } else {
+          setImg(key, cv.toDataURL(mime, qual));
+        }
       };
       im.onerror = function () {
         URL.revokeObjectURL(url);
@@ -1401,6 +1441,9 @@
     }
 
     function setImg(key, src) {
+      if (S.img[key] && S.img[key] !== src && String(S.img[key]).indexOf("blob:") === 0) {
+        try { URL.revokeObjectURL(S.img[key]); } catch (e) {}
+      }
       S.img[key] = src;
       var th = qs("#vs-" + key + "-th");
       var clr = qs("#vs-" + key + "-clr");
@@ -1883,3 +1926,4 @@
       }, 200);
     });
   }
+  
