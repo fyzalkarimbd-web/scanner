@@ -1,5 +1,4 @@
-
-  // ডোমেইন লক প্রোটেকশন (শুধু idcardscannerpro.com-এই চলবে)
+// ডোমেইন লক প্রোটেকশন (শুধু idcardscannerpro.com-এই চলবে)
   var __VS_ALLOWED = ["idcardscannerpro.com", "www.idcardscannerpro.com"];
   function __vsCheckDomain() {
     var host = String(window.location.hostname || "").toLowerCase();
@@ -84,7 +83,7 @@
       'ÿ': 'ট্ট', 'Ā': 'ট্র', 'ā': 'ড্ড', 'Ă': 'ড্র', 'ă': 'ড্র',
       'Ą': 'ণ্ট', 'ą': 'ণ্ঠ', 'Ć': 'ণ্ড', 'ć': 'ণ্ণ', 'Č': 'ণ্ম',
       'Đ': 'ত্ন', 'đ': 'ত্ব', 'Ē': 'ত্ম', 'ē': 'ত্ত', 'Ĕ': 'ত্র', 'ĕ': 'ত্ব',
-      'Ė': 'দ্গ', 'ė': 'দ্দ', 'Ę': 'দ্ধ', 'ę': 'দ্র', 'Ě': 'দ্ব', 'ě': 'দ্ম',
+      'Ė': 'দ্গ', 'ė': 'দ্দ', 'Ę': 'দ্ধ', 'ę': 'দ্র', 'Ě': 'দ্ম', 'ě': 'দ্ব',
       'Ģ': 'ন্ত', 'ģ': 'ন্থ', 'Ĥ': 'ন্দ', 'ĥ': 'ন্ম', 'Ħ': 'ন্ধ', 'ħ': 'ন্দ্র',
       'Ĩ': 'ন্ন', 'ĩ': 'ন্স', 'Ī': 'ন্তু', 'ī': 'ন্ত্র', 'Ĭ': 'ন্ধ্র', 'į': 'ন্য',
       'İ': 'প্ত', 'ı': 'প্প', 'Ĳ': 'প্ল', 'ĳ': 'প্ন', 'Ĵ': 'প্র', 'ĵ': 'প্স',
@@ -710,7 +709,7 @@
     var DEFAULT_FSCALES = {
       name: 100, sym: 100, pos: 100, title: 100,
       date: 100, center: 100, slogan: 100, appeal: 100,
-      area: 100, voter: 100
+      area: 100, voter: 100, press: 100
     };
     var S = {
       voters: [], info: {}, view: [], pg: 0, PS: 25,
@@ -719,7 +718,7 @@
       fscales: {
         name: 100, sym: 100, pos: 100, title: 100,
         date: 100, center: 100, slogan: 100, appeal: 100,
-        area: 100, voter: 100
+        area: 100, voter: 100, press: 100
       }
     };
 
@@ -960,7 +959,8 @@
         ";--fs-area:" + ((f.area || 100) / 100) +
         ";--fs-center:" + ((f.center || 100) / 100) +
         ";--fs-date:" + ((f.date || 100) / 100) +
-        ";--fs-appeal:" + ((f.appeal || 100) / 100);
+        ";--fs-appeal:" + ((f.appeal || 100) / 100) +
+        ";--fs-press:" + ((f.press || 100) / 100);
     }
 
     function renderSlip(v, c, isPrev) {
@@ -970,6 +970,7 @@
       var fsVars = buildFsVars(c.fscales);
       var dt = c.date ? "ভোটের তারিখ: " + c.date : "";
       var ct = c.center ? "ভোটকেন্দ্র: " + c.center : "";
+      var prHtml = c.press ? '<div class="pr"><span class="fit">' + esc(c.press) + "</span></div>" : "";
 
       var rows = [];
       function addRow(lbl, val, cls) {
@@ -1008,15 +1009,17 @@
         var pImg = S.img.poster
           ? '<img alt="" src="' + S.img.poster + '" style="object-fit:' + esc(pFit) + '">'
           : (isPrev ? '<div class="vs-p-empty">কাস্টম পোস্টার আপলোড করুন<small>২নং ধাপ থেকে পোস্টার যুক্ত করুন</small></div>' : "");
+        var posterFt = ftHtml + prHtml;
         return '<div class="vs-slip vs-tp" style="--ac:' + esc(c.color) + ";" + fsVars + ";font-family:" + ff + ";font-size:" + computedFontSize + '">' +
           '<div class="pbox" style="height:' + pHeight + '%">' + pImg + '</div>' +
           '<div class="vb fitbox">' + rows.join("") + '</div>' +
-          (ftHtml ? '<div class="ft">' + ftHtml + "</div>" : "") +
+          (posterFt ? '<div class="ft">' + posterFt + "</div>" : "") +
         "</div>";
       }
 
       // Standard Mode Render (4 Templates)
       if (c.appeal) ftHtml += '<div class="ap"><span class="fit">' + esc(c.appeal) + "</span></div>";
+      if (prHtml) ftHtml += prHtml;
 
       var cn = c.name ? esc(c.name) : (isPrev ? '<span style="color:#aaa">প্রার্থীর নাম</span>' : "");
       var o = c.sym ? c.sym + " মার্কায় ভোট দিন" : (isPrev ? "… মার্কায় ভোট দিন" : "");
@@ -1926,4 +1929,3 @@
       }, 200);
     });
   }
-  
