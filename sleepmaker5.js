@@ -709,7 +709,7 @@
     var DEFAULT_FSCALES = {
       name: 100, sym: 100, pos: 100, title: 100,
       date: 100, center: 100, slogan: 100, appeal: 100,
-      area: 100, voter: 100, press: 100
+      area: 100, voter: 100, press: 60
     };
     var S = {
       voters: [], info: {}, view: [], pg: 0, PS: 25,
@@ -718,7 +718,7 @@
       fscales: {
         name: 100, sym: 100, pos: 100, title: 100,
         date: 100, center: 100, slogan: 100, appeal: 100,
-        area: 100, voter: 100, press: 100
+        area: 100, voter: 100, press: 60
       }
     };
 
@@ -786,14 +786,15 @@
     }
 
     function changeFieldScale(key, delta) {
-      if (!(key in S.fscales)) S.fscales[key] = 100;
-      var next = (delta === 0) ? 100 : (S.fscales[key] + delta);
-      if (next < 60) next = 60;
-      if (next > 180) next = 180;
-      S.fscales[key] = next;
-      syncFsControlsUI();
-      schedulePreview();
-    }
+  var def = DEFAULT_FSCALES[key] || 100;
+  if (!(key in S.fscales)) S.fscales[key] = def;
+  var next = (delta === 0) ? def : (S.fscales[key] + delta);
+  if (next < 40) next = 40;
+  if (next > 180) next = 180;
+  S.fscales[key] = next;
+  syncFsControlsUI();
+  schedulePreview();
+}
 
     // =========================================================================
     // মোড সুইচার (কাস্টম পোস্টার ডিফল্ট বনাম সাধারণ স্লিপ)
@@ -1692,7 +1693,7 @@
         if (saved.fscales && typeof saved.fscales === "object") {
           for (var fk in DEFAULT_FSCALES) {
             var v = parseInt(saved.fscales[fk], 10);
-            if (v >= 60 && v <= 180) S.fscales[fk] = v;
+            if (v >= 40 && v <= 180) S.fscales[fk] = v;
           }
         }
       }
