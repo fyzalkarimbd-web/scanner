@@ -19,7 +19,7 @@
     // সেক্ষেত্রে Google Cloud Console-এ কীটি শুধু আপনার ব্লগের ডোমেইনে (HTTP referrer) ও দৈনিক কোটায় সীমাবদ্ধ করুন।
     var ATX_KEY = "";
     // API Key তৈরির ইউটিউব ভিডিওর লিংক (যেমন "https://youtu.be/VIDEO_ID"); ফাঁকা রাখলে ভিডিও বাটন দেখাবে না
-    var ATX_VIDEO = "yZN5a12CZD8";
+    var ATX_VIDEO = "9T-Gh8KiIHg";
     var ATX_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.1-flash-lite"];
     var MAX_OUT = 16384;
     var MAX_BYTES = 18 * 1024 * 1024;
