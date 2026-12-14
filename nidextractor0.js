@@ -25,7 +25,7 @@
     // ২) Google Cloud Console-এ কীটি শুধু আপনার ব্লগের ডোমেইনে (HTTP referrer) ও দৈনিক কোটায় সীমাবদ্ধ করুন।
     var NIDX_KEY = "";
     // API Key তৈরির ইউটিউব ভিডিওর লিংক এখানে বসান (যেমন: "https://youtu.be/VIDEO_ID")
-    var NIDX_VIDEO = "https://youtu.be/YZMB2cDMzOE";
+    var NIDX_VIDEO = "https://www.youtube.com/watch?v=V6XuIJXfVNw";
     var NIDX_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.1-flash-lite"];
 
     var FIELDS = [
