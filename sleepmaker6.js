@@ -124,7 +124,11 @@
       "û": "হু", "ü": "হৃ", "¸": "গু", "ï": "শু", "³ª": "ক্ত্র", "Kè": "ক্ন", "òœ": "ক্ষ্ণ", "²": "ক্ষ্ম", "ÿ«": "ক্ষ্র", "M&e": "গ্ব",
       "Nœ": "ঘ্ন", "Nª": "ঘ্র", "½y": "ঙ্গু", "¾¡": "জ্জ্ব", "Ë¡": "ত্ত্ব", "Îæ": "ত্রু", "`ªæ": "দ্রু", "åæ": "ভ্রু", "kÖæ": "শ্রু",
       "¤ú": "ম্প", "i¨": "র‌্য", "K¨": "ক্য", "`¨": "দ্য", "f¨": "ভ্য", "j¨": "ল্য", "g¨": "ম্য", "b¨": "ন্য", "Y¨": "ণ্য",
-      "Ö": "্র", "ª": "্র", "¨": "্য", "©": "\uE001", "|": "।", "\\": "॥", "Ô": "‘", "Õ": "’", "Ò": "“", "Ó": "”", "&": "্"
+      "Ö": "্র", "ª": "্র", "¨": "্য", "©": "\uE001", "|": "।", "\\": "॥", "Ô": "‘", "Õ": "’", "Ò": "“", "Ó": "”", "&": "্",
+      // একক অর্ধ-অক্ষর ও ফলা (কোনো যুক্তাক্ষর ম্যাপে না মিললে যেন লেখা ভেঙে না যায়)
+      "¯": "স্", "š": "ন্", "›": "ন্", "™": "দ্", "¤": "ম্", "®": "ষ্", "•": "ঙ্", "”": "চ্",
+      "Í": "্ত", "’": "্থ", "^": "্ব", "¡": "্ব", "Ÿ": "্ব", "¦": "্ব", "¥": "্ম", "œ": "্ন",
+      "ø": "্ল", "¬": "্ল", "«": "্র", "‹": "্ক", "ú": "্প", "§": "্ম", "¢": "্ভ"
     };
     var BIJOY_SORTED_KEYS = Object.keys(BIJOY_ANSI_MAP).sort(function (a, b) { return b.length - a.length; });
 
@@ -143,17 +147,41 @@
       });
     }
 
+    // শক্তিশালী হাইব্রিড চিহ্ন (বিশেষ গ্লিফ বা নিশ্চিত ভিজ্যুয়াল-অর্ডার শব্দ)
+    var HYB_STRONG_RE = /[ÏÐÎËƣƤƀƁƂƃƄƅƆſŇĺ×ØĢĤĥĦħĨĩİįĴļĽłńŅŋŏŐŌŒŔŘřśŝŞšŢŨũŪūŬŮůűųŴŽžƏƎĀăēĔėęĚěĐŮĳîŌÔèêìúÖÝŅÿåÙµμ\u008C]|িপতা|িঠকানা|Ïভাটার|েভাটার|বাংলােদশ/;
+    // ি/ে/ৈ এর আগে ব্যঞ্জন না থাকলে সেটা ভিজ্যুয়াল-অর্ডার (ইউনিকোডে এমন হতে পারে না)
+    var PREBASE_INVALID_RE = /(?:^|[^\u0995-\u09B9\u09DC\u09DD\u09DF\u09BC\u200C\u200D])[\u09BF\u09C7\u09C8]/g;
+    var PREBASE_ALL_RE = /[\u09BF\u09C7\u09C8]/g;
+
+    function countRe(re, s) {
+      var m = String(s || "").match(re);
+      return m ? m.length : 0;
+    }
+
     function detectMode(sample) {
       if (!sample) return "unicode";
       if (SUTONNY_DETECT_RE.test(sample)) return "sutonny";
-      if (HYBRID_DETECT_RE.test(sample)) return "hybrid";
+      if (HYB_STRONG_RE.test(sample)) return "hybrid";
+      // একটি-দুটি ভুল অক্ষরের জন্য পুরো পাতা যেন উল্টে না যায় — অনুপাত দেখে সিদ্ধান্ত
+      var inv = countRe(PREBASE_INVALID_RE, sample);
+      var tot = countRe(PREBASE_ALL_RE, sample);
+      if (inv >= 2 && inv >= tot * 0.12) return "hybrid";
       return "unicode";
+    }
+
+    function lineLooksVisual(line) {
+      return HYB_STRONG_RE.test(line) || countRe(PREBASE_INVALID_RE, line) > 0;
     }
 
     function polishBengaliText(s) {
       if (!s) return "";
       return s
+        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\uFEFF\uFFFD]/g, "")
         .normalize("NFC")
+        .replace(/\u09CD{2,}/g, "\u09CD")
+        .replace(/ত\u09CD\u200D/g, "ৎ")
+        .replace(/র\u200C\u09CDয/g, "র\u200D\u09CDয")
+        .replace(/([\u09BE-\u09C4\u09C7\u09C8\u09CB\u09CC\u0981-\u0983])\1+/g, "$1")
         .replace(/য\u09BC/g, "য়")
         .replace(/ড\u09BC/g, "ড়")
         .replace(/ঢ\u09BC/g, "ঢ়")
@@ -184,7 +212,7 @@
       s = s.replace(new RegExp("([িেৈ])" + cluster, "g"), "$2$1");
       s = s.replace(/ে\s*া/g, "ো").replace(/ে\s*ৗ/g, "ৌ");
 
-      var rephRe = new RegExp("([ক-হড়ঢ়য়]\u09BC?(?:[\u200C\u200D]?্[\u200C\u200D]?[ক-হড়ঢ়য়]\u09BC?)*[িীুূৃেৈোৌ]?)\uE001", "g");
+      var rephRe = new RegExp("([ক-হড়ঢ়য়]\u09BC?(?:[\u200C\u200D]?্[\u200C\u200D]?[ক-হড়ঢ়য়]\u09BC?)*[িীুূৃেৈোৌা]?)\uE001", "g");
       s = s.replace(rephRe, "র্$1").replace(/\uE001/g, "র্");
 
       return polishBengaliText(s);
@@ -251,8 +279,9 @@
 
     function assembleLines(items, mode) {
       if (!items || !items.length) return [];
+      // কঠোর (transitive) সর্টিং — লাইন যেন একে অপরের সাথে মিশে না যায়
       var sorted = items.slice().sort(function (a, b) {
-        if (Math.abs(b.y - a.y) > 4.2) return b.y - a.y;
+        if (b.y !== a.y) return b.y - a.y;
         return a.x - b.x;
       });
 
@@ -312,7 +341,10 @@
           var lineMode = mode;
           if (lineMode === "unicode") {
             if (SUTONNY_DETECT_RE.test(lineStr)) lineMode = "sutonny";
-            else if (HYBRID_DETECT_RE.test(lineStr)) lineMode = "hybrid";
+            else if (lineLooksVisual(lineStr)) lineMode = "hybrid";
+          } else if (lineMode === "sutonny" && !/[A-Za-z`~_|\\]/.test(lineStr) && /[\u0980-\u09FF]/.test(lineStr)) {
+            // বিজয় পাতার মধ্যে আগে থেকেই ইউনিকোড লাইন থাকলে সেটাকে আর উল্টাবে না
+            lineMode = lineLooksVisual(lineStr) ? "hybrid" : "unicode";
           }
           var dec = decode(lineStr, lineMode);
           if (dec) lines.push(dec);
@@ -487,7 +519,6 @@
           lastKey = "vno";
         } else if ((m = /^(?:পিতা\s*\/\s*স্বামী|স্বামী\s*\/\s*পিতা|স্বামী|পিতা)\s*[:ঃ]\s*(.*)$/.exec(line))) {
           v.father = polishBengaliText(m[1]);
-          if (/স্বামী/.test(line)) v.fLbl = "পিতা/স্বামী:";
           lastKey = "father";
         } else if ((m = /^মাতা\s*[:ঃ]\s*(.*)$/.exec(line))) {
           v.mother = polishBengaliText(m[1]);
@@ -520,10 +551,6 @@
       }
       if (!v.father && (m2 = /(?:পিতা\s*\/\s*স্বামী|স্বামী\s*\/\s*পিতা|স্বামী|পিতা)\s*[:ঃ]\s*([^\n]+?)(?=\s*\n|\s*মাতা\s*[:ঃ]|$)/.exec(flat))) {
         v.father = polishBengaliText(m2[1]);
-        if (/স্বামী/.test(m2[0])) v.fLbl = "পিতা/স্বামী:";
-      }
-      if (!v.fLbl && /গৃহিণী|গৃহিনী|ছাত্রী/.test(v.occ || "")) {
-        v.fLbl = "পিতা/স্বামী:";
       }
       if (!v.mother && (m2 = /মাতা\s*[:ঃ]\s*([^\n]+?)(?=\s*\n|\s*পেশা\s*[:ঃ]|$)/.exec(flat))) {
         v.mother = polishBengaliText(m2[1]);
@@ -688,9 +715,6 @@
         else if (/\(\s*মহিলা\s*\)/.test(coverText)) info.gender = "মহিলা";
         else if (/\(\s*হিজড়া\s*\)/.test(coverText)) info.gender = "হিজড়া";
       }
-      if (info.gender === "মহিলা") {
-        allVoters.forEach(function (v) { v.fLbl = "পিতা/স্বামী:"; });
-      }
 
       return { info: info, voters: allVoters };
     }
@@ -735,6 +759,54 @@
       "Nikosh": "'Nikosh', 'Noto Sans Bengali', sans-serif",
       "Hind": "'Hind Siliguri', 'Noto Sans Bengali', 'SolaimanLipi', sans-serif"
     };
+    var FONT_FAMILY_NAME = {
+      "SolaimanLipi": "SolaimanLipi",
+      "Kalpurush": "Kalpurush",
+      "Nikosh": "Nikosh",
+      "Hind": "Hind Siliguri"
+    };
+
+    // PDF কোয়ালিটি প্রিসেট (DPI, JPEG মান, প্রতি ফাইলে সর্বোচ্চ পাতা)
+    var PDF_Q = {
+      std:   { dpi: 200, jpg: 0.90, part: 300 },
+      high:  { dpi: 300, jpg: 0.92, part: 150 },
+      ultra: { dpi: 400, jpg: 0.93, part: 80 }
+    };
+
+    function isMobileEnv() {
+      var ua = navigator.userAgent || "";
+      return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua));
+    }
+
+    // মূল পেজে নির্বাচিত ফন্ট সম্পূর্ণ লোড হয়েছে কিনা নিশ্চিত করা
+    function ensureFontsLoaded(fontKey) {
+      var fts = document.fonts;
+      if (!fts || !fts.load) return Promise.resolve();
+      var fam = FONT_FAMILY_NAME[fontKey] || "SolaimanLipi";
+      var jobs = [];
+      ["400", "700"].forEach(function (w) {
+        jobs.push(fts.load(w + ' 16px "' + fam + '"', "অআকখ").catch(function () {}));
+        jobs.push(fts.load(w + ' 16px "Noto Sans Bengali"', "অআকখ").catch(function () {}));
+      });
+      var all = Promise.all(jobs).then(function () { return fts.ready; });
+      return Promise.race([all, new Promise(function (r) { setTimeout(r, 3500); })]);
+    }
+
+    function waitImagesIn(docOrEl) {
+      var imgs = docOrEl.images ? docOrEl.images : docOrEl.querySelectorAll("img");
+      var seen = {};
+      var jobs = [];
+      for (var i = 0; i < imgs.length; i++) {
+        var im = imgs[i];
+        if (im.complete || seen[im.src]) continue;
+        seen[im.src] = 1;
+        jobs.push(new Promise(function (res) {
+          im.addEventListener("load", res, { once: true });
+          im.addEventListener("error", res, { once: true });
+        }));
+      }
+      return Promise.all(jobs);
+    }
 
     FONT_URLS.forEach(function (u) {
       try {
@@ -926,7 +998,7 @@
         showToast("✔ অভিনন্দন! লাইফটাইম API Key অ্যাক্টিভেট হয়েছে।");
       } else {
         if (errEl) {
-          errEl.textContent = "✖ ভুল API Key! অনুগ্রহ করে সঠিক API Key দিন অথবা ১৫০ টাকায় নতুন API Key সংগ্রহ করুন।";
+          errEl.textContent = "✖ ভুল API Key! অনুগ্রহ করে সঠিক API Key দিন অথবা ২০০ টাকায় নতুন API Key সংগ্রহ করুন।";
           errEl.style.display = "block";
         }
         showToast("ভুল API Key! সঠিক কী দিন।");
@@ -985,7 +1057,8 @@
       else if (hasVno) addRow("ভোটার নং:", v.vno);
 
       if (c.s_name) addRow("নাম:", v.name, "nm");
-      if (c.s_father) addRow(v.fLbl || (S.info && S.info.gender === "মহিলা" ? "পিতা/স্বামী:" : "পিতা:"), v.father);
+      // পুরুষ-মহিলা সবার ক্ষেত্রে শুধু "পিতা" (স্বামী দেখাবে না)
+      if (c.s_father) addRow("পিতা:", v.father);
       if (c.s_mother) addRow("মাতা:", v.mother);
 
       var extra = [];
@@ -1210,7 +1283,7 @@
         printBtn.innerHTML = resetBtnHtml;
       }
 
-      var safetyTimer = setTimeout(resetPrintBtn, 6000);
+      var safetyTimer = setTimeout(resetPrintBtn, 9000);
 
       setTimeout(function () {
         try {
@@ -1234,10 +1307,23 @@
           else if (c.font === "Kalpurush") activeFontUrl = FONT_URLS[2];
           else if (c.font === "Nikosh") activeFontUrl = FONT_URLS[3];
 
-          var fontLink = '<link rel="stylesheet" href="' + activeFontUrl + '">';
           doc.open();
-          doc.write('<!doctype html><html><head><meta charset="utf-8"><title>ভোটার স্লিপ</title>' + fontLink + '<style>@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}' + slipCss + "</style></head><body></body></html>");
+          doc.write('<!doctype html><html><head><meta charset="utf-8"><title>ভোটার স্লিপ</title><style>@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact;text-rendering:geometricPrecision}' + slipCss + "</style></head><body></body></html>");
           doc.close();
+
+          // ফন্ট স্টাইলশিট DOM দিয়ে যুক্ত (লোড শেষ হওয়া পর্যন্ত অপেক্ষা করা যায়)
+          var fontUrls = [activeFontUrl];
+          if (activeFontUrl !== FONT_URLS[0]) fontUrls.push(FONT_URLS[0]);
+          var linkWaits = fontUrls.map(function (u) {
+            return new Promise(function (res) {
+              var lk = doc.createElement("link");
+              lk.rel = "stylesheet";
+              lk.href = u;
+              lk.onload = res;
+              lk.onerror = res;
+              doc.head.appendChild(lk);
+            });
+          });
 
           // ২০ পাতা করে চাঙ্কে যোগ করা (যত হাজার ভোটারই হোক কখনো Invalid string length আসবে না)
           var chunkSize = pp * 20;
@@ -1260,12 +1346,26 @@
             }
           }
 
-          var fts = doc.fonts;
-          var waitFonts = (fts && fts.ready)
-            ? Promise.race([fts.ready, new Promise(function (r) { setTimeout(r, 250); })])
-            : Promise.resolve();
-          waitFonts.then(function () { setTimeout(firePrint, 30); }).catch(firePrint);
-          setTimeout(firePrint, 550);
+          // ফন্ট + ছবি পুরো লোড হলে তবেই প্রিন্ট (ক্যাশ থাকায় সাধারণত ০.৩ সেকেন্ডের কম লাগে)
+          var waitAll = Promise.all(linkWaits).then(function () {
+            var fts = doc.fonts;
+            var fontJobs = [];
+            if (fts && fts.load) {
+              var fam = FONT_FAMILY_NAME[c.font] || "SolaimanLipi";
+              ["400", "700"].forEach(function (w) {
+                fontJobs.push(fts.load(w + ' 16px "' + fam + '"', "অআকখ").catch(function () {}));
+                fontJobs.push(fts.load(w + ' 16px "Noto Sans Bengali"', "অআকখ").catch(function () {}));
+              });
+            }
+            return Promise.all(fontJobs).then(function () {
+              return (fts && fts.ready) ? fts.ready : null;
+            });
+          }).then(function () {
+            return waitImagesIn(doc);
+          });
+          Promise.race([waitAll, new Promise(function (r) { setTimeout(r, 4000); })])
+            .then(function () { setTimeout(firePrint, 20); })
+            .catch(firePrint);
         } catch (err) {
           clearTimeout(safetyTimer);
           resetPrintBtn();
@@ -1292,11 +1392,129 @@
       ]);
     }
 
-    // Ultra-Fast A4 PDF Download Engine (Skips Page Clone + Fast JPEG)
+    // =========================================================================
+    // HD A4 PDF Download Engine — 300/400 DPI, একসাথে একাধিক পাতা রেন্ডার,
+    // ছবি আগে থেকেই ক্রপ, বাইনারি JPEG (কম মেমরি), বড় তালিকা অংশে ভাগ
+    // =========================================================================
+    var fitImgCache = {};
+
+    function parseObjPos(v) {
+      var t = String(v || "50% 50%").trim().split(/\s+/);
+      function one(tok, isY) {
+        if (!tok) return 0.5;
+        if (/%$/.test(tok)) return Math.max(0, Math.min(1, parseFloat(tok) / 100));
+        if (tok === "left" || tok === "top") return 0;
+        if (tok === "right" || tok === "bottom") return 1;
+        if (tok === "center") return 0.5;
+        return 0.5;
+      }
+      var x = one(t[0]), y = one(t[1] || "50%");
+      if (t[0] === "top" || t[0] === "bottom") { y = one(t[0]); x = one(t[1] || "center"); }
+      return { x: x, y: y };
+    }
+
+    // html2canvas object-fit সাপোর্ট করে না — তাই ছবিগুলো আগেই সঠিক মাপে কেটে দেওয়া হয়
+    function getFittedImage(src, key, fit, pos, cw, ch) {
+      if (fitImgCache[key]) return fitImgCache[key];
+      fitImgCache[key] = new Promise(function (res) {
+        var im = new Image();
+        im.onload = function () {
+          try {
+            var nw = im.naturalWidth, nh = im.naturalHeight;
+            if (!nw || !nh) return res("");
+            var cv = document.createElement("canvas");
+            cv.width = cw;
+            cv.height = ch;
+            var ctx = cv.getContext("2d");
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = "high";
+            var s;
+            if (fit === "cover") s = Math.max(cw / nw, ch / nh);
+            else if (fit === "scale-down") s = Math.min(1, cw / nw, ch / nh);
+            else if (fit === "none") s = 1;
+            else s = Math.min(cw / nw, ch / nh);
+            var dw = nw * s, dh = nh * s;
+            var dx = (cw - dw) * pos.x, dy = (ch - dh) * pos.y;
+            var opaque = (fit === "cover");
+            if (opaque) { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cw, ch); }
+            ctx.drawImage(im, dx, dy, dw, dh);
+            res(opaque ? cv.toDataURL("image/jpeg", 0.93) : cv.toDataURL("image/png"));
+          } catch (e) { res(""); }
+        };
+        im.onerror = function () { res(""); };
+        im.src = src;
+      });
+      return fitImgCache[key];
+    }
+
+    function prepareImagesForCanvas(container, scale) {
+      var imgs = Array.prototype.slice.call(container.querySelectorAll(".vs-slip img"));
+      var jobs = [];
+      imgs.forEach(function (img) {
+        var cs = window.getComputedStyle(img);
+        var fit = cs.objectFit || "fill";
+        if (fit === "fill") return;
+        var pl = parseFloat(cs.paddingLeft) || 0, pr = parseFloat(cs.paddingRight) || 0;
+        var pt = parseFloat(cs.paddingTop) || 0, pb = parseFloat(cs.paddingBottom) || 0;
+        var w = img.clientWidth - pl - pr, h = img.clientHeight - pt - pb;
+        if (w <= 0 || h <= 0) return;
+        var pos = parseObjPos(cs.objectPosition);
+        var cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+        var src = img.currentSrc || img.src;
+        if (!src) return;
+        var key = [src, fit, pos.x, pos.y, cw, ch].join("|");
+        jobs.push(getFittedImage(src, key, fit, pos, cw, ch).then(function (url) {
+          if (url) {
+            img.style.objectFit = "fill";
+            img.src = url;
+          }
+        }));
+      });
+      return Promise.all(jobs).then(function () { return waitImagesIn(container); });
+    }
+
+    function canvasToJpeg(cv, qual) {
+      return new Promise(function (res) {
+        function viaDataUrl() { res(cv.toDataURL("image/jpeg", qual)); }
+        if (!cv.toBlob) return viaDataUrl();
+        try {
+          cv.toBlob(function (blob) {
+            if (!blob) return viaDataUrl();
+            if (blob.arrayBuffer) {
+              blob.arrayBuffer().then(function (ab) { res(new Uint8Array(ab)); }, viaDataUrl);
+            } else {
+              var fr = new FileReader();
+              fr.onload = function () { res(new Uint8Array(fr.result)); };
+              fr.onerror = viaDataUrl;
+              fr.readAsArrayBuffer(blob);
+            }
+          }, "image/jpeg", qual);
+        } catch (e) { viaDataUrl(); }
+      });
+    }
+
+    function bytesToDataUrl(bytes) {
+      var bin = "";
+      var CH = 0x8000;
+      for (var i = 0; i < bytes.length; i += CH) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+      }
+      return "data:image/jpeg;base64," + btoa(bin);
+    }
+
+    function addJpegPage(pdf, data) {
+      try {
+        pdf.addImage(data, "JPEG", 0, 0, 210, 297, undefined, "NONE");
+      } catch (e) {
+        if (data instanceof Uint8Array) pdf.addImage(bytesToDataUrl(data), "JPEG", 0, 0, 210, 297, undefined, "NONE");
+        else throw e;
+      }
+    }
+
     function doDownloadPdf() {
       if (!isApiUnlocked()) {
         syncApiLockUI();
-        showToast("PDF ডাউনলোড করতে প্রথমে সঠিক API Key দিয়ে অ্যাক্টিভেট করুন।");
+        showToast("PDF ডাউনলোড করতে প্রথমে সঠিক API Key দিয়ে অ্যাক্টিভেট করুন।");
         return;
       }
 
@@ -1309,92 +1527,175 @@
         return;
       }
 
+      var q = PDF_Q[c.pdfq] || PDF_Q.high;
+      var mobile = isMobileEnv();
+      var scale = q.dpi / 96;
+      var pagePxW = Math.round(793.7 * scale), pagePxH = Math.round(1122.5 * scale);
+      // একবারে কয়টি পাতা রেন্ডার হবে (ক্যানভাসের সীমা মেনে) — এতে অনেক দ্রুত হয়
+      var maxArea = mobile ? 16000000 : 40000000;
+      var batch = Math.max(1, Math.min(mobile ? 1 : 3, Math.floor(maxArea / (pagePxW * pagePxH))));
+      var partSize = mobile ? Math.max(30, Math.round(q.part / 2)) : q.part;
+
       var totalPgs = Math.ceil(list.length / pp);
+      var totalParts = Math.ceil(totalPgs / partSize);
       var dlBtn = qs("#vs-dl-pdf");
       var prBtn = qs("#vs-print");
       var progBox = qs("#vs-pdf-prog");
       var progBar = qs("#vs-pdf-bar");
       var progTxt = qs("#vs-pdf-ptxt");
+      var t0 = Date.now();
 
       S.pdfCancel = false;
+      fitImgCache = {};
       dlBtn.disabled = true;
       prBtn.disabled = true;
       progBox.hidden = false;
       progBar.style.width = "3%";
-      progTxt.textContent = "PDF ইঞ্জিন প্রস্তুত হচ্ছে…";
+      progTxt.textContent = "PDF ইঞ্জিন প্রস্তুত হচ্ছে… (" + n2bn(q.dpi) + " DPI)";
 
-      loadPdfExportLibs().then(function () {
+      Promise.all([loadPdfExportLibs(), ensureFontsLoaded(c.font)]).then(function () {
         var JsPDFClass = (window.jspdf && window.jspdf.jsPDF) ? window.jspdf.jsPDF : window.jsPDF;
-        var pdf = new JsPDFClass({ orientation: "p", unit: "mm", format: "a4", compress: true });
+        function newPdf() { return new JsPDFClass({ orientation: "p", unit: "mm", format: "a4", compress: true }); }
+        var pdf = newPdf();
+        var pagesInPdf = 0;
+        var partNo = 1;
+        var safeName = (c.name || "voter_slips").replace(/[\\\/:*?"<>|]+/g, "").replace(/\s+/g, "_").substring(0, 30) || "voter_slips";
 
         var stage = document.createElement("div");
         stage.setAttribute("style", "position:fixed;left:-99999px;top:0;width:210mm;background:#fff;z-index:-1;");
         var cssEl = document.getElementById("vs-slipcss");
         if (cssEl) {
           var stStyle = document.createElement("style");
-          stStyle.textContent = cssEl.textContent;
+          stStyle.textContent = cssEl.textContent + ".vs-slip,.vs-slip *{letter-spacing:normal!important;word-spacing:normal!important}";
           stage.appendChild(stStyle);
         }
         var stagePage = document.createElement("div");
+        stagePage.setAttribute("style", "width:210mm;background:#fff;");
         stage.appendChild(stagePage);
         document.body.appendChild(stage);
 
+        var pageCanvas = document.createElement("canvas");
+
         function cleanup() {
           if (stage && stage.parentNode) stage.parentNode.removeChild(stage);
+          pageCanvas.width = pageCanvas.height = 1;
+          fitImgCache = {};
           dlBtn.disabled = false;
           prBtn.disabled = false;
           progBox.hidden = true;
         }
 
-        function renderNextPdfPage(pgIdx) {
+        function fail(err) {
+          cleanup();
+          showToast("PDF তৈরি করতে সমস্যা হয়েছে: " + (err && err.message ? err.message : ""));
+        }
+
+        function savePart(isLast) {
+          var fname = "voter_slips_" + safeName + (totalParts > 1 ? "_part" + partNo : "") + ".pdf";
+          pdf.save(fname);
+          if (!isLast) {
+            partNo++;
+            pdf = newPdf();
+            pagesInPdf = 0;
+          }
+        }
+
+        function finish() {
+          savePart(true);
+          cleanup();
+          var secs = Math.max(1, Math.round((Date.now() - t0) / 1000));
+          showToast("✔ " + n2bn(totalPgs) + " পাতার HD PDF ডাউনলোড হয়েছে" + (totalParts > 1 ? " (" + n2bn(totalParts) + "টি ফাইলে)" : "") + " — " + n2bn(secs) + " সেকেন্ডে!");
+        }
+
+        function renderBatch(startPg) {
           if (S.pdfCancel) {
             cleanup();
             showToast("PDF ডাউনলোড বাতিল করা হয়েছে।");
             return;
           }
-          if (pgIdx >= totalPgs) {
-            var safeName = (c.name || "voter_slips").replace(/\s+/g, "_").substring(0, 30);
-            pdf.save("voter_slips_" + safeName + ".pdf");
-            cleanup();
-            showToast("✔ " + n2bn(totalPgs) + " পাতার PDF সফলভাবে ডাউনলোড হয়েছে!");
-            return;
-          }
+          if (startPg >= totalPgs) return finish();
 
-          var pct = Math.round(((pgIdx + 1) / totalPgs) * 100);
+          // এই অংশের (part) সীমা পার না হয় এমনভাবে ব্যাচ
+          var partEnd = (Math.floor(startPg / partSize) + 1) * partSize;
+          var endPg = Math.min(totalPgs, startPg + batch, partEnd);
+          var n = endPg - startPg;
+
+          var pct = Math.max(3, Math.round((endPg / totalPgs) * 100));
           progBar.style.width = pct + "%";
-          progTxt.textContent = "অপেক্ষা করুন.. পিডিএফ তৈরি হচ্ছে: পাতা " + n2bn(pgIdx + 1) + " / " + n2bn(totalPgs) + " (" + n2bn(pct) + "%)";
+          progTxt.textContent = "অপেক্ষা করুন.. HD পিডিএফ তৈরি হচ্ছে: পাতা " + n2bn(endPg) + " / " + n2bn(totalPgs) + " (" + n2bn(pct) + "%)" + (totalParts > 1 ? " — ফাইল " + n2bn(partNo) + "/" + n2bn(totalParts) : "");
 
-          var chunk = list.slice(pgIdx * pp, (pgIdx + 1) * pp);
-          stagePage.innerHTML = renderSinglePageHtml(chunk, c, false);
+          var html = "";
+          for (var p = startPg; p < endPg; p++) {
+            html += renderSinglePageHtml(list.slice(p * pp, (p + 1) * pp), c, false);
+          }
+          stagePage.innerHTML = html;
           fitAll(stagePage, window);
 
-          var pageNode = stagePage.firstElementChild;
-          setTimeout(function () {
-            window.html2canvas(pageNode, {
-              scale: 1.5,
+          prepareImagesForCanvas(stagePage, scale).then(function () {
+            return window.html2canvas(stagePage, {
+              scale: scale,
               useCORS: true,
-              allowTaint: true,
+              allowTaint: false,
               backgroundColor: "#ffffff",
               logging: false,
-              imageTimeout: 3000,
+              imageTimeout: 8000,
               ignoreElements: function (el) {
                 if (!el || el === stage || stage.contains(el) || el.contains(stage)) return false;
                 var tag = el.tagName;
-                return !(tag === "HEAD" || tag === "LINK" || tag === "STYLE");
+                if (tag === "HEAD" || tag === "STYLE" || tag === "META" || tag === "TITLE") return false;
+                if (tag === "LINK") {
+                  var href = String(el.getAttribute("href") || "");
+                  var rel = String(el.getAttribute("rel") || "").toLowerCase();
+                  return rel.indexOf("stylesheet") === -1 || /font-?awesome/i.test(href);
+                }
+                return true;
               }
-            }).then(function (canvas) {
-              if (pgIdx > 0) pdf.addPage("a4", "p");
-              var imgData = canvas.toDataURL("image/jpeg", 0.86);
-              pdf.addImage(imgData, "JPEG", 0, 0, 210, 297, undefined, "FAST");
-              renderNextPdfPage(pgIdx + 1);
-            }).catch(function (err) {
-              cleanup();
-              showToast("PDF তৈরি করতে সমস্যা হয়েছে: " + (err && err.message ? err.message : ""));
             });
-          }, 0);
+          }).then(function (canvas) {
+            var pageEls = stagePage.querySelectorAll(".vs-page");
+            var baseTop = stagePage.getBoundingClientRect().top;
+            var k = 0;
+
+            function nextSlice() {
+              if (k >= n) {
+                canvas.width = canvas.height = 1;
+                return setTimeout(function () { renderBatch(endPg); }, 0);
+              }
+              var src;
+              if (n === 1) {
+                src = canvas;
+              } else {
+                var r = pageEls[k].getBoundingClientRect();
+                var sy = (r.top - baseTop) * scale;
+                var sh = r.height * scale;
+                var outH = Math.round(sh);
+                if (pageCanvas.width !== canvas.width || pageCanvas.height !== outH) {
+                  pageCanvas.width = canvas.width;
+                  pageCanvas.height = outH;
+                }
+                var pctx = pageCanvas.getContext("2d");
+                pctx.fillStyle = "#fff";
+                pctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+                pctx.drawImage(canvas, 0, sy, canvas.width, sh, 0, 0, pageCanvas.width, pageCanvas.height);
+                src = pageCanvas;
+              }
+              canvasToJpeg(src, q.jpg).then(function (data) {
+                if (pagesInPdf > 0) pdf.addPage("a4", "p");
+                addJpegPage(pdf, data);
+                pagesInPdf++;
+                k++;
+                var globalPg = startPg + k;
+                if (pagesInPdf >= partSize && globalPg < totalPgs) {
+                  savePart(false);
+                }
+                nextSlice();
+              }).catch(fail);
+            }
+            nextSlice();
+          }).catch(fail);
         }
 
-        renderNextPdfPage(0);
+        renderBatch(0);
       }).catch(function (err) {
         dlBtn.disabled = false;
         prBtn.disabled = false;
