@@ -28,7 +28,7 @@
     text-align: left;
   }
   #vslip * { box-sizing: border-box; }
-
+ 
   /* Top Action Buttons (Video Tutorial Official PDF Order) */
   #vslip .vs-top-actions {
     display: flex;
@@ -69,7 +69,7 @@
     filter: brightness(1.06);
     color: #ffffff;
   }
-
+ 
   /* Mode Switcher Tabs (Standard vs Custom Poster) */
   #vslip .vs-mode-tabs {
     display: grid;
@@ -110,7 +110,7 @@
     background: linear-gradient(135deg, #7c3aed, #6d28d9);
     box-shadow: 0 4px 12px rgba(124, 58, 237, 0.26);
   }
-
+ 
   /* Custom Poster Upload Box */
   #vslip .vs-poster-box {
     display: none;
@@ -156,7 +156,7 @@
     padding-top: 12px;
     border-top: 1px dashed #c4b5fd;
   }
-
+ 
   /* Custom Poster Recommended Size Guide */
   #vslip .vs-poster-guide {
     margin-top: 12px;
@@ -214,7 +214,7 @@
     font-size: 12px;
     color: #6b21a8;
   }
-
+ 
   /* Per-Field Font Size Stepper (- 100% +) */
   #vslip .vs-inp-row {
     display: flex;
@@ -305,7 +305,7 @@
     font-weight: 700;
     color: #334155;
   }
-
+ 
   /* YouTube Popup Modal */
   #vs-yt-modal {
     display: none;
@@ -376,7 +376,7 @@
     height: 100%;
     border: 0;
   }
-
+ 
   /* API Key Lock Activation Box */
   #vslip .vs-api-lock {
     background: linear-gradient(135deg, #fffbeb, #fef3c7);
@@ -488,7 +488,7 @@
     font-weight: 700;
     margin-bottom: 12px;
   }
-
+ 
   #vslip .vs-sub {
     margin: 0 0 14px;
     color: #475569;
@@ -583,6 +583,22 @@
     background: linear-gradient(90deg, #0b6b3a, #10b981);
     transition: width 0.2s;
   }
+  /* PDF ড&#2494;উনল&#2507;ড&#2503;র প&#2509;রগ&#2509;র&#2503;স ল&#2494;ইন &#8212; যত % তত অ&#2434;শ রঙ&#2495;ন */
+  #vslip .vs-pdf-prog .vs-prog-track {
+    height: 12px;
+    background: #e2e8f0;
+    border-radius: 50px;
+    overflow: hidden;
+  }
+  #vslip .vs-pdf-prog .vs-prog-track i {
+    display: block;
+    height: 100%;
+    width: 0;
+    border-radius: 50px;
+    background: linear-gradient(90deg, #dc2626, #f97316, #16a34a);
+    background-size: 210mm 100%;
+    transition: width 0.25s ease;
+  }
   #vslip .vs-prog span {
     font-size: 13.5px;
     color: #0f172a;
@@ -590,7 +606,7 @@
     display: block;
     margin-top: 5px;
   }
-
+ 
   /* Modern Candidate Photo Symbol Upload Cards */
   #vslip .vs-media-grid {
     display: grid;
@@ -714,7 +730,7 @@
   #vslip .vs-hidden-input {
     display: none;
   }
-
+ 
   #vslip .vs-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -821,7 +837,7 @@
   }
   #vslip .vs-btn:hover { filter: brightness(0.96); transform: translateY(-1px); }
   #vslip .vs-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
-
+ 
   #vslip .vs-tpls { display: flex; flex-wrap: wrap; gap: 8px; }
   #vslip .vs-tpls button {
     font: inherit;
@@ -857,7 +873,7 @@
     color: #1e293b;
     white-space: nowrap;
   }
-
+ 
   /* Preview Print Section */
   #vslip .vs-actions {
     display: flex;
@@ -907,7 +923,7 @@
     width: 210mm;
   }
   #vslip .vs-scale .vs-page { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38); }
-
+ 
   /* Voter Table Section */
   #vslip .vs-tools {
     display: flex;
@@ -1028,7 +1044,7 @@
     text-align: center;
     max-width: 90%;
   }
-
+ 
   /* Mobile Responsive Adjustments */
   @media(max-width: 768px) {
     #vslip .vs-media-grid { grid-template-columns: 1fr; gap: 10px; }
