@@ -95,7 +95,7 @@
       'Ţ': 'স্ট', 'ţ': 'ষ্ফ', 'Ť': 'স্ক', 'ť': 'স্খ', 'Ŧ': 'স্ট', 'ŧ': 'স্ট', 'Ũ': 'স্ট', 'ũ': 'স্ত',
       'Ū': 'স্থ', 'ū': 'স্ন', 'Ŭ': 'স্প', 'ŭ': 'স্ফ', 'Ů': 'স্ব', 'ů': 'স্ম',
       'Ű': 'স্র', 'ű': 'স্ত্র', 'Ų': 'স্ল', 'ų': 'স্য', 'Ŵ': 'স্ট্র',
-      'ŵ': 'হ্ন', 'Ŷ': 'হ্ম', 'ŷ': 'হ্ল',
+      'ŵ': 'হ্ন', 'Ŷ': 'হ্ম', 'ŷ': 'হ্ল', 'Ÿ': 'হ্ম',
       'Ž': 'গু', 'ž': 'ন্তু', 'ſ': 'নু', 'ƀ': 'সু', 'Ɓ': 'রু', 'Ƃ': 'রূ', 'ƃ': 'দু', 'Ƅ': 'শু',
       'ƅ': 'হৃ', 'Ɔ': 'হু', 'Ǝ': 'স্তু', 'Ə': 'ন্দু', 'ƣ': 'কু', 'Ƥ': 'কু'
     };
@@ -131,6 +131,158 @@
       "ø": "্ল", "¬": "্ল", "«": "্র", "‹": "্ক", "ú": "্প", "§": "্ম", "¢": "্ভ"
     };
     var BIJOY_SORTED_KEYS = Object.keys(BIJOY_ANSI_MAP).sort(function (a, b) { return b.length - a.length; });
+
+    // =====================================================================
+    // অজানা গ্লিফ রেজলভার — PDF ফন্টের যে যুক্তাক্ষর ম্যাপে নেই সেগুলো
+    // (১) বিল্ট-ইন তালিকা, (২) আগে শেখা তালিকা, (৩) শব্দভান্ডার/পুরো তালিকা
+    // থেকে স্বয়ংক্রিয় অনুমান, (৪) টেবিলে একবার ঠিক করলে নিজে শিখে নেয়।
+    // =====================================================================
+    var UNK_CLASS = "\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u024F";
+    var UNK_ONE_RE = new RegExp("[" + UNK_CLASS + "]");
+    var UNK_ALL_RE = new RegExp("[" + UNK_CLASS + "]", "g");
+    var BN_C = "ক-হড়ঢ়য়";
+    var AUTO_CLUSTER_RE = new RegExp("^(?:[" + BN_C + "](?:[\\u200C\\u200D]?\\u09CD[\\u200C\\u200D]?[" + BN_C + "]){1,3}[ুূৃ]?|[" + BN_C + "][ুূৃ])$");
+    var USER_VAL_RE = /^[\u0980-\u09FF\u200C\u200D]{1,8}$/;
+    var GLYPH_LS_KEY = "vslip_glyph_learn_v1";
+    var BUILTIN_EXTRA = { "ĭ": "ন্দ্ব", "Ÿ": "হ্ম" };
+    var sessionLearned = {};
+    var learnedGlyphs = (function () {
+      var o = {};
+      try {
+        var d = JSON.parse(localStorage.getItem(GLYPH_LS_KEY) || "{}");
+        for (var k in d) {
+          if (k.length === 1 && UNK_ONE_RE.test(k) && USER_VAL_RE.test(d[k])) o[k] = d[k];
+        }
+      } catch (e) {}
+      return o;
+    })();
+
+    function userGlyphFix() {
+      var u = (typeof window !== "undefined") ? window.VS_GLYPH_FIX : null;
+      return (u && typeof u === "object") ? u : {};
+    }
+
+    function extraGlyph(ch) {
+      var u = userGlyphFix();
+      if (u[ch]) return u[ch];
+      return BUILTIN_EXTRA[ch] || learnedGlyphs[ch] || sessionLearned[ch] || "";
+    }
+
+    function lookupHybridGlyph(ch) {
+      var u = userGlyphFix();
+      if (u[ch]) return u[ch];
+      if (HYB_CHAR_MAP[ch] !== undefined) return HYB_CHAR_MAP[ch];
+      return extraGlyph(ch) || ch;
+    }
+
+    // Windows-1252 কন্ট্রোল কোড (pdf.js কখনো এভাবে দেয়) — মুছে না ফেলে আসল অক্ষরে রূপান্তর
+    var CP1252_FIX = { "\u008A": "Š", "\u008E": "Ž", "\u009A": "š", "\u009C": "œ", "\u009E": "ž", "\u009F": "Ÿ", "\u0083": "ƒ" };
+
+    // যুক্তাক্ষরসহ পরিচিত শব্দ (জেলা, উপজেলা, নাম, পেশা, ঠিকানা) — অনুমানের জন্য
+    var BUILTIN_WORDS = ("ঢাকা ফরিদপুর গাজীপুর গোপালগঞ্জ কিশোরগঞ্জ মাদারীপুর মানিকগঞ্জ মুন্সীগঞ্জ মুন্সিগঞ্জ নারায়ণগঞ্জ নারায়নগঞ্জ নরসিংদী রাজবাড়ী শরীয়তপুর টাঙ্গাইল চট্টগ্রাম বান্দরবান ব্রাহ্মণবাড়িয়া চাঁদপুর কুমিল্লা কক্সবাজার ফেনী খাগড়াছড়ি লক্ষ্মীপুর নোয়াখালী রাঙ্গামাটি রাঙামাটি রাজশাহী বগুড়া জয়পুরহাট নওগাঁ নাটোর চাঁপাইনবাবগঞ্জ পাবনা সিরাজগঞ্জ খুলনা বাগেরহাট চুয়াডাঙ্গা যশোর ঝিনাইদহ কুষ্টিয়া মাগুরা মেহেরপুর নড়াইল সাতক্ষীরা বরিশাল বরগুনা ভোলা ঝালকাঠি পটুয়াখালী পিরোজপুর সিলেট হবিগঞ্জ মৌলভীবাজার সুনামগঞ্জ রংপুর দিনাজপুর গাইবান্ধা কুড়িগ্রাম লালমনিরহাট নীলফামারী পঞ্চগড় ঠাকুরগাঁও ময়মনসিংহ জামালপুর নেত্রকোনা নেত্রকোণা শেরপুর "
+      + "সন্দ্বীপ সীতাকুণ্ড সীতাকুন্ড মীরসরাই মিরসরাই ফটিকছড়ি হাটহাজারী রাঙ্গুনিয়া বোয়ালখালী পটিয়া আনোয়ারা চন্দনাইশ সাতকানিয়া লোহাগাড়া বাঁশখালী কর্ণফুলী পাঁচলাইশ কোতোয়ালী পতেঙ্গা আখাউড়া আশুগঞ্জ বাঞ্ছারামপুর বিজয়নগর কসবা নবীনগর নাসিরনগর সরাইল চৌদ্দগ্রাম দাউদকান্দি দেবিদ্বার ব্রাহ্মণপাড়া বুড়িচং লাকসাম মনোহরগঞ্জ মুরাদনগর নাঙ্গলকোট চান্দিনা বরুড়া লালমাই হাজীগঞ্জ শাহরাস্তি ফরিদগঞ্জ রামগঞ্জ রামগতি কমলনগর বেগমগঞ্জ কোম্পানীগঞ্জ সুবর্ণচর চাটখিল সোনাইমুড়ী ছাগলনাইয়া দাগনভূঞা পরশুরাম সোনাগাজী ফুলগাজী উখিয়া টেকনাফ মহেশখালী কুতুবদিয়া চকরিয়া হ্নীলা সাভার ধামরাই কেরানীগঞ্জ নবাবগঞ্জ টঙ্গী কালিয়াকৈর কাপাসিয়া শ্রীপুর কালীগঞ্জ রূপগঞ্জ সোনারগাঁও আড়াইহাজার সিদ্ধিরগঞ্জ ফতুল্লা রায়পুরা মনোহরদী মির্জাপুর ঘাটাইল ভূঞাপুর দেলদুয়ার কালিহাতী ভৈরব কুলিয়ারচর বাজিতপুর অষ্টগ্রাম নিকলী পাকুন্দিয়া কটিয়াদী শ্রীনগর সিরাজদিখান টঙ্গীবাড়ী সিংগাইর হরিরামপুর বালিয়াকান্দি গোয়ালন্দ ভাঙ্গা নগরকান্দা চরভদ্রাসন আলফাডাঙ্গা মুকসুদপুর কোটালীপাড়া টুঙ্গিপাড়া শিবচর নড়িয়া ভেদরগঞ্জ ডামুড্যা বিশ্বনাথ বালাগঞ্জ বিয়ানীবাজার গোলাপগঞ্জ জৈন্তাপুর ফেঞ্চুগঞ্জ দক্ষিণ ওসমানীনগর শ্রীমঙ্গল কুলাউড়া চুনারুঘাট নবীগঞ্জ আজমিরীগঞ্জ ছাতক জগন্নাথপুর শাল্লা ধর্মপাশা দোয়ারাবাজার বিশ্বম্ভরপুর দুর্গাপুর গোদাগাড়ী শিবগঞ্জ গোমস্তাপুর ঈশ্বরদী চাটমোহর ভাঙ্গুড়া উল্লাপাড়া শাহজাদপুর কামারখন্দ দুপচাঁচিয়া আদমদীঘি নন্দীগ্রাম পত্নীতলা মান্দা ক্ষেতলাল আক্কেলপুর গুরুদাসপুর নলডাঙ্গা বটিয়াঘাটা রূপসা মোল্লাহাট মোড়েলগঞ্জ অভয়নগর মণিরামপুর মনিরামপুর ঝিকরগাছা শার্শা শৈলকুপা হরিণাকুণ্ডু হরিণাকুন্ডু কোটচাঁদপুর আলমডাঙ্গা দামুড়হুদা ভেড়ামারা আশাশুনি শ্যামনগর বাকেরগঞ্জ আগৈলঝাড়া মেহেন্দিগঞ্জ নলছিটি কাঁঠালিয়া স্বরূপকাঠি ভান্ডারিয়া মঠবাড়িয়া ইন্দুরকানী মির্জাগঞ্জ রাঙ্গাবালী চরফ্যাশন বোরহানউদ্দিন তজুমদ্দিন বদরগঞ্জ মিঠাপুকুর পীরগঞ্জ গঙ্গাচড়া চিরিরবন্দর বীরগঞ্জ পার্বতীপুর সাদুল্লাপুর সুন্দরগঞ্জ গোবিন্দগঞ্জ নাগেশ্বরী ভুরুঙ্গামারী হাতীবান্ধা দেবীগঞ্জ রাণীশংকৈল বালিয়াডাঙ্গী ত্রিশাল মুক্তাগাছা গফরগাঁও ঈশ্বরগঞ্জ নান্দাইল মেলান্দহ বকশীগঞ্জ শ্রীবরদী কেন্দুয়া বারহাট্টা পূর্বধলা মোহাম্মদপুর ধানমন্ডি ক্যান্টনমেন্ট সূত্রাপুর শ্যামপুর যাত্রাবাড়ী "
+      + "মোহাম্মদ মুহাম্মদ মোহাম্মাদ মোছাম্মৎ মোসাম্মৎ মোছাম্মাৎ আহম্মদ আহম্মেদ আহাম্মদ আক্তার আক্তারুজ্জামান উদ্দিন উদ্দীন চন্দ্র চন্দ শর্মা ব্রাহ্মণ লক্ষ্মী লক্ষ্মণ কৃষ্ণ দত্ত ভট্টাচার্য চক্রবর্তী মণ্ডল মন্ডল বিশ্বাস মজুমদার আব্দুল আব্দুর আব্দুস জান্নাত জান্নাতুল ছাত্র ছাত্রী গৃহিণী গৃহিনী ব্যবসা ব্যবসায়ী শ্রমিক শিক্ষক শিক্ষিকা শিক্ষার্থী অবসরপ্রাপ্ত দিনমজুর প্রবাসী ড্রাইভার মিস্ত্রি মিস্ত্রী দর্জি ইঞ্জিনিয়ার ডাক্তার মৎস্যজীবী পশ্চিম পূর্ব উত্তর মধ্য ওয়ার্ড কর্পোরেশন মসজিদ মন্দির মাদ্রাসা শহীদ স্মৃতি মুক্তিযোদ্ধা সন্তোষ সুব্রত সঞ্জয় সঞ্জিত অঞ্জলি অঞ্জনা চিত্ত পদ্মা প্রদীপ প্রকাশ প্রভা প্রশান্ত শ্রী শ্রীমতি শ্যামল স্বপন স্বামী স্বর্ণা সুস্মিতা রত্না মুক্তা মুস্তাফিজ মুস্তাফিজুর মোস্তফা মোস্তাক মাহমুদ মাহমুদা আশরাফ কামরুজ্জামান নুরুজ্জামান শামসুল সামছুল ভূঁইয়া খন্দকার মুন্সী প্রামাণিক প্রামানিক মোল্লা সিদ্দিক সিদ্দিকী সিদ্দিকুর ছিদ্দিক জাহাঙ্গীর জিল্লুর আনোয়ার সাজ্জাদ বাচ্চু আক্কাস রাজ্জাক আব্বাস মুক্তার মোক্তার জব্বার সাত্তার গফ্ফার কুদ্দুস মান্নান হান্নান রব্বানী উম্মে কুলসুম জোৎস্না জ্যোৎস্না শিল্পী প্রিয়াংকা প্রিয়াঙ্কা ব্রহ্মপুত্র আত্মীয় পদ্ম সম্মান সম্রাট বিদ্যুৎ বিদ্যালয় অধ্যক্ষ অধ্যাপক অপরাহ্ন মধ্যাহ্ন আহ্বান জিহ্বা চিহ্ন ব্রহ্ম ব্রহ্মা ব্রাহ্মী রক্ষিত লক্ষণ শুক্লা শুক্কুর মুক্তি রক্ত ভক্ত চিত্তরঞ্জন নিত্যানন্দ গোবিন্দ আনন্দ নন্দ নন্দী নন্দন সুন্দর সুন্দরী ইন্দ্র চন্দনা বন্দনা ধন্দ মৃন্ময় তন্ময় অন্তর অন্তরা সন্ধ্যা বন্ধু রঞ্জিত রঞ্জন মঞ্জু মঞ্জুরা পঞ্চানন অশ্বিনী বিশ্বজিৎ শ্রাবণী স্বাধীন স্বাতী সূর্য কার্তিক ধর্ম কর্মকার নির্মল উর্মিলা দুর্গা পার্থ অর্জুন সর্দার মির্জা ইসমাইল আসমা").split(/\s+/);
+
+    function unknownCount(s) {
+      var m = String(s || "").match(UNK_ALL_RE);
+      return m ? m.length : 0;
+    }
+
+    var GLYPH_FIELDS = ["name", "father", "mother", "occ", "addr"];
+    var GLYPH_INFO_FIELDS = ["district", "upazila", "union", "post", "area"];
+
+    function replaceGlyphAll(ch, val, voters, info) {
+      var n = 0;
+      function fix(str) {
+        if (!str || str.indexOf(ch) === -1) return str;
+        n += str.split(ch).length - 1;
+        return polishBengaliText(str.split(ch).join(val));
+      }
+      (voters || []).forEach(function (v) {
+        GLYPH_FIELDS.forEach(function (f) { v[f] = fix(v[f]); });
+      });
+      if (info) GLYPH_INFO_FIELDS.forEach(function (f) { if (info[f]) info[f] = fix(info[f]); });
+      return n;
+    }
+
+    // পুরো তালিকা + শব্দভান্ডার মিলিয়ে অজানা গ্লিফের মান স্বয়ংক্রিয়ভাবে বের করা
+    function autoResolveUnknown(voters, info, extraText) {
+      var texts = [];
+      voters.forEach(function (v) { GLYPH_FIELDS.forEach(function (f) { if (v[f]) texts.push(v[f]); }); });
+      GLYPH_INFO_FIELDS.forEach(function (f) { if (info[f]) texts.push(info[f]); });
+      if (extraText) texts.push(extraText);
+
+      var dict = Object.create(null);
+      BUILTIN_WORDS.forEach(function (w) { if (w) dict[w] = 1; });
+      var unk = Object.create(null);
+      texts.forEach(function (t) {
+        String(t).split(/[\s,।;:()\-\/\.]+/).forEach(function (w) {
+          if (!w || !/[\u0980-\u09FF]/.test(w)) return;
+          if (UNK_ONE_RE.test(w)) unk[w] = (unk[w] || 0) + 1;
+          else if (w.length >= 3) dict[w] = 1;
+        });
+      });
+      var uw = Object.keys(unk);
+      if (!uw.length) return [];
+      var dictArr = Object.keys(dict);
+      var votes = {};
+
+      uw.slice(0, 600).forEach(function (w) {
+        var m = w.match(UNK_ALL_RE);
+        if (!m || m.length !== 1) return;
+        var ch = m[0];
+        if (extraGlyph(ch)) return;
+        var idx = w.indexOf(ch), P = w.slice(0, idx), S2 = w.slice(idx + 1);
+        if (P.length + S2.length < 2) return;
+        var minL = P.length + S2.length + 2, maxL = P.length + S2.length + 10;
+        for (var i = 0; i < dictArr.length; i++) {
+          var d = dictArr[i];
+          if (d.length < minL || d.length > maxL) continue;
+          if (d.lastIndexOf(P, 0) !== 0 || d.slice(d.length - S2.length) !== S2) continue;
+          var mid = d.slice(P.length, d.length - S2.length);
+          if (!AUTO_CLUSTER_RE.test(mid)) continue;
+          if (!votes[ch]) votes[ch] = {};
+          votes[ch][mid] = (votes[ch][mid] || 0) + unk[w];
+        }
+      });
+
+      var found = [];
+      Object.keys(votes).forEach(function (ch) {
+        var arr = Object.keys(votes[ch]).map(function (k) { return { v: k, n: votes[ch][k] }; })
+          .sort(function (a, b) { return b.n - a.n; });
+        var best = arr[0], second = arr[1] ? arr[1].n : 0;
+        if (best && best.n >= 2 * second) {
+          sessionLearned[ch] = best.v;
+          found.push({ ch: ch, val: best.v, n: replaceGlyphAll(ch, best.v, voters, info) });
+        }
+      });
+      return found;
+    }
+
+    // টেবিলে ব্যবহারকারী একটি শব্দ ঠিক করলে তুলনা করে গ্লিফের মান শিখে নেয়
+    function learnFromEdit(oldStr, newStr) {
+      oldStr = String(oldStr || ""); newStr = String(newStr || "").normalize("NFC");
+      if (!UNK_ONE_RE.test(oldStr) || !newStr) return null;
+      var p = 0;
+      while (p < oldStr.length && p < newStr.length && oldStr.charAt(p) === newStr.charAt(p)) p++;
+      var s2 = 0;
+      while (s2 < oldStr.length - p && s2 < newStr.length - p &&
+             oldStr.charAt(oldStr.length - 1 - s2) === newStr.charAt(newStr.length - 1 - s2)) s2++;
+      var om = oldStr.slice(p, oldStr.length - s2), nm = newStr.slice(p, newStr.length - s2);
+      if (om.length !== 1 || !UNK_ONE_RE.test(om) || !USER_VAL_RE.test(nm)) return null;
+      learnedGlyphs[om] = nm;
+      delete sessionLearned[om];
+      try { localStorage.setItem(GLYPH_LS_KEY, JSON.stringify(learnedGlyphs)); } catch (e) {}
+      return { ch: om, val: nm };
+    }
+
+    function countUnknownVoters(voters) {
+      var n = 0;
+      (voters || []).forEach(function (v) {
+        if (GLYPH_FIELDS.some(function (f) { return UNK_ONE_RE.test(v[f] || ""); })) n++;
+      });
+      return n;
+    }
 
     var HYBRID_DETECT_RE = /[ÏÐÎËƣƤƀƁƂƃƄƅƆſŇĺ×ØĢĤĥĦħĨĩİįĴļĽłńŅŋŏŐŌŒŔŘřśŝŞšŢŨũŪūŬŮůűųŴŽžƏƎĀăēĔėęĚěĐŮĳîŌÔèêìúÖÝŅÿåÙµμ\u008C]|িপতা|িঠকানা|Ïভাটার|বাংলােদশ|(?:^|[\s:ঃ,.])([িেৈ])[ক-হড়ঢ়য়]/;
     var SUTONNY_DETECT_RE = /(?:fvUvi|wcZv|wVKvbv|Rb¥|‡fvUvi|†fvUvi|bvg\s*:|gš¿Yvjq|wbe©vPb)/;
@@ -178,7 +330,7 @@
       return s
         .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\uFEFF\uFFFD]/g, "")
         .normalize("NFC")
-        .replace(/\u012D/g, "ন্দ্ব")
+        .replace(UNK_ALL_RE, function (c) { return extraGlyph(c) || c; })
         .replace(/\u09CD{2,}/g, "\u09CD")
         .replace(/ত\u09CD\u200D/g, "ৎ")
         .replace(/র\u200C\u09CDয/g, "র\u200D\u09CDয")
@@ -205,15 +357,15 @@
 
     function reorderVisualBangla(s) {
       s = s.replace(/য\u09BC/g, "য়").replace(/ড\u09BC/g, "ড়").replace(/ঢ\u09BC/g, "ঢ়").replace(/অা/g, "আ");
-      s = s.replace(/([িেৈ])\s+([ক-হড়ঢ়য়ৎ])/g, "$1$2");
+      s = s.replace(new RegExp("([িেৈ])\\s+([ক-হড়ঢ়য়ৎ" + UNK_CLASS + "])", "g"), "$1$2");
       s = s.replace(/\s+([\uE001াীুূৃৗংঃঁ্]|্য)/g, "$1");
       s = s.replace(/ঁ([ািীুূৃেৈোৌ])/g, "$1ঁ");
 
-      var cluster = "([ক-হড়ঢ়য়ৎ]\u09BC?(?:[\u200C\u200D]?্[\u200C\u200D]?[ক-হড়ঢ়য়ৎ]\u09BC?)*)";
+      var cluster = "([ক-হড়ঢ়য়ৎ" + UNK_CLASS + "]\u09BC?(?:[\u200C\u200D]?্[\u200C\u200D]?[ক-হড়ঢ়য়ৎ" + UNK_CLASS + "]\u09BC?)*)";
       s = s.replace(new RegExp("([িেৈ])" + cluster, "g"), "$2$1");
       s = s.replace(/ে\s*া/g, "ো").replace(/ে\s*ৗ/g, "ৌ");
 
-      var rephRe = new RegExp("([ক-হড়ঢ়য়]\u09BC?(?:[\u200C\u200D]?্[\u200C\u200D]?[ক-হড়ঢ়য়]\u09BC?)*[িীুূৃেৈোৌা]?)\uE001", "g");
+      var rephRe = new RegExp("([ক-হড়ঢ়য়" + UNK_CLASS + "]\u09BC?(?:[\u200C\u200D]?্[\u200C\u200D]?[ক-হড়ঢ়য়" + UNK_CLASS + "]\u09BC?)*[িীুূৃেৈোৌা]?)\uE001", "g");
       s = s.replace(rephRe, "র্$1").replace(/\uE001/g, "র্");
 
       return polishBengaliText(s);
@@ -221,7 +373,7 @@
 
     function decodeHybrid(raw) {
       if (!raw) return "";
-      var s = raw.normalize("NFC");
+      var s = raw.normalize("NFC").replace(/[\u0083\u008A\u008E\u009A\u009C\u009E\u009F]/g, function (c) { return CP1252_FIX[c] || c; });
 
       s = s.replace(/[\u0152\u008C](?=[ýû])/g, "");
       s = s.replace(/[\u0152\u008C]([জচছঝ])/g, "ঞ্$1");
@@ -241,7 +393,7 @@
       var out = "";
       for (var i = 0; i < s.length; i++) {
         var ch = s.charAt(i);
-        out += (HYB_CHAR_MAP[ch] !== undefined) ? HYB_CHAR_MAP[ch] : ch;
+        out += lookupHybridGlyph(ch);
       }
       return reorderVisualBangla(out);
     }
@@ -717,10 +869,16 @@
         else if (/\(\s*হিজড়া\s*\)/.test(coverText)) info.gender = "হিজড়া";
       }
 
-      return { info: info, voters: allVoters };
+      var glyphFixes = [];
+      try { glyphFixes = autoResolveUnknown(allVoters, info, coverText); } catch (e) {}
+
+      return { info: info, voters: allVoters, glyphFixes: glyphFixes };
     }
 
-    return { decode: decode, parse: parse, n2bn: n2bn, bn2n: bn2n, matchesQuery: matchesQuery };
+    return {
+      decode: decode, parse: parse, n2bn: n2bn, bn2n: bn2n, matchesQuery: matchesQuery,
+      learnFromEdit: learnFromEdit, applyGlyph: replaceGlyphAll, countUnknown: countUnknownVoters
+    };
   })();
 
   // =========================================================================
@@ -1920,7 +2078,10 @@
             '<div class="vs-ok">✔ মোট ' + n2bn(res.voters.length) + ' জন ভোটারের তথ্য সফলভাবে লোড হয়েছে।</div>' +
             '<button type="button" class="vs-btn s d" id="vs-clear-pdf">পিডিএফ ডিলিট করুন!</button>' +
           '</div>' +
-          (metaHtml ? '<div class="meta">' + metaHtml + '</div>' : '');
+          (metaHtml ? '<div class="meta">' + metaHtml + '</div>' : '') +
+          (VSCore.countUnknown(res.voters)
+            ? '<div style="margin-top:6px;color:#b45309;font-size:13px">⚠ ' + n2bn(VSCore.countUnknown(res.voters)) + ' জন ভোটারের লেখায় অচেনা অক্ষর আছে। নিচের টেবিলে যেকোনো একটি শব্দ ঠিক করে দিলে একই ধরনের সব ভুল নিজে থেকেই ঠিক হয়ে যাবে।</div>'
+            : '');
 
         var clrBtn = qs("#vs-clear-pdf");
         if (clrBtn) clrBtn.addEventListener("click", clearLoadedPdf);
@@ -2111,7 +2272,33 @@
       }
     });
 
+    function applyLearnedEdit(el) {
+      var r = VSCore.learnFromEdit(el.getAttribute("data-orig") || "", el.value);
+      el.setAttribute("data-orig", el.value);
+      if (!r) return false;
+      var n = VSCore.applyGlyph(r.ch, r.val, S.voters, S.info);
+      var areaInp = qs("[data-k=area]");
+      if (areaInp && areaInp.value.indexOf(r.ch) !== -1) areaInp.value = areaInp.value.split(r.ch).join(r.val);
+      showToast("✔ শিখে নিয়েছি: " + r.ch + " = " + r.val + (n ? " — আরও " + n2bn(n) + " জায়গায় ঠিক করা হয়েছে" : ""));
+      return n > 0;
+    }
+
+    qs("#vs-tb").addEventListener("focusin", function (e) {
+      if (e.target.hasAttribute && e.target.hasAttribute("data-f")) e.target.setAttribute("data-orig", e.target.value);
+    });
+    var areaLearnEl = qs("[data-k=area]");
+    if (areaLearnEl) {
+      areaLearnEl.addEventListener("focus", function () { areaLearnEl.setAttribute("data-orig", areaLearnEl.value); });
+      areaLearnEl.addEventListener("change", function () {
+        if (applyLearnedEdit(areaLearnEl)) { renderTable(); schedulePreview(); }
+      });
+    }
+
     qs("#vs-tb").addEventListener("change", function (e) {
+      if (e.target.hasAttribute("data-f")) {
+        if (applyLearnedEdit(e.target)) { renderTable(); schedulePreview(); }
+        return;
+      }
       if (e.target.hasAttribute("data-sel")) {
         S.voters[+e.target.closest("tr").getAttribute("data-i")].sel = e.target.checked;
         renderTable();
