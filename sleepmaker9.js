@@ -1957,6 +1957,7 @@
     }
 
     function clearLoadedPdf() {
+      resetHouseState();
       S.voters = [];
       S.info = {};
       S.view = [];
@@ -2041,7 +2042,8 @@
           throw new Error("এই PDF-এ ভোটারের তথ্য পাওয়া যায়নি। এটি নির্বাচন কমিশনের টেক্সট-যুক্ত ভোটার তালিকা কিনা দেখুন।");
         }
 
-        res.voters.forEach(function (v) { v.sel = true; });
+        res.voters.forEach(function (v, i) { v.sel = true; v._ord = i; });
+        resetHouseState();
 
         S.voters = res.voters;
         S.info = res.info;
@@ -2098,9 +2100,103 @@
       });
     }
 
+    // =========================================================================
+    // বাড়ি অনুযায়ী ভোটার তালিকা (ঠিকানা থেকে "... বাড়ি" খুঁজে গ্রুপ করা)
+    // =========================================================================
+    var HOUSE_NONE = "__none__";
+    var HOUSE_RE = /বা(?:ড়|ড\u09BC)[িী](?:র)?(?:\s*নং\s*[-:ঃ]?\s*[০-৯0-9]+)?(?=$|[\s\-–:ঃ(),.।\/])/;
+
+    function extractHouse(addr) {
+      var parts = String(addr || "").split(/[,;।\n]+/);
+      for (var i = 0; i < parts.length; i++) {
+        var seg = parts[i].trim();
+        var m = HOUSE_RE.exec(seg);
+        if (!m) continue;
+        var label = seg.slice(0, m.index + m[0].length)
+          .replace(/^(?:ঠিকানা)\s*[:ঃ\-]\s*/, "")
+          .replace(/বাড়ির$/, "বাড়ি").replace(/বাড়ীর$/, "বাড়ী")
+          .replace(/[\s\-–:ঃ.]+$/, "")
+          .trim();
+        if (!label) continue;
+        if (label.length > 70) label = label.slice(label.length - 70).trim();
+        var key = label.normalize("NFC")
+          .replace(/ড\u09BC/g, "ড়").replace(/ী/g, "ি").replace(/ূ/g, "ু")
+          .replace(/[\s\-–:ঃ.()]/g, "");
+        return { key: key, label: label };
+      }
+      return null;
+    }
+
+    function houseOf(v) {
+      if (v._hSrc !== v.addr) {
+        v._hSrc = v.addr;
+        var h = extractHouse(v.addr);
+        v._hKey = h ? h.key : "";
+        v._hLbl = h ? h.label : "";
+      }
+      return { key: v._hKey, label: v._hLbl };
+    }
+
+    function resetHouseState() {
+      S.house = "";
+      S.houseSorted = false;
+      var sb = document.getElementById("vs-house-sort");
+      if (sb) sb.innerHTML = '<i class="fa-solid fa-house"></i> বাড়ি অনুযায়ী সাজান';
+    }
+
+    function rebuildHouseSelect() {
+      var sel = document.getElementById("vs-house");
+      if (!sel) return;
+      var groups = {}, order = [], noneCnt = 0;
+      S.voters.forEach(function (v) {
+        var h = houseOf(v);
+        if (!h.key) { noneCnt++; return; }
+        var g = groups[h.key];
+        if (!g) { g = groups[h.key] = { key: h.key, cnt: 0, labels: {} }; order.push(g); }
+        g.cnt++;
+        g.labels[h.label] = (g.labels[h.label] || 0) + 1;
+      });
+      if (S.house && S.house !== HOUSE_NONE && !groups[S.house]) S.house = "";
+      if (S.house === HOUSE_NONE && !noneCnt) S.house = "";
+
+      var html = '<option value="">' + (order.length
+        ? "🏠 সব বাড়ি (" + n2bn(order.length) + "টি বাড়ি)"
+        : "🏠 কোনো বাড়ির নাম পাওয়া যায়নি") + "</option>";
+      order.forEach(function (g, i) {
+        var best = Object.keys(g.labels).sort(function (a, b) { return g.labels[b] - g.labels[a]; })[0];
+        html += '<option value="' + esc(g.key) + '">' + n2bn(i + 1) + ". " + esc(best) + " (" + n2bn(g.cnt) + " জন)</option>";
+      });
+      if (noneCnt && order.length) html += '<option value="' + HOUSE_NONE + '">বাড়ির নাম নেই (' + n2bn(noneCnt) + " জন)</option>";
+      sel.innerHTML = html;
+      sel.value = S.house || "";
+    }
+
+    function sortByHouse(on) {
+      S.voters.forEach(function (v, i) { if (typeof v._ord !== "number") v._ord = i; });
+      if (on) {
+        var first = {};
+        S.voters.slice().sort(function (a, b) { return a._ord - b._ord; }).forEach(function (v, i) {
+          var k = houseOf(v).key || HOUSE_NONE;
+          if (!(k in first)) first[k] = k === HOUSE_NONE ? 1e9 : i;
+        });
+        S.voters.sort(function (a, b) {
+          var fa = first[houseOf(a).key || HOUSE_NONE], fb = first[houseOf(b).key || HOUSE_NONE];
+          return (fa - fb) || (a._ord - b._ord);
+        });
+      } else {
+        S.voters.sort(function (a, b) { return a._ord - b._ord; });
+      }
+      S.houseSorted = !!on;
+    }
+
     function applyFilter() {
+      rebuildHouseSelect();
       var rawQ = qs("#vs-q").value.trim();
       S.view = S.voters.filter(function (v) {
+        if (S.house) {
+          var hk = houseOf(v).key;
+          if (S.house === HOUSE_NONE ? hk : hk !== S.house) return false;
+        }
         return VSCore.matchesQuery(v, rawQ);
       });
       S.pg = Math.min(S.pg, Math.max(0, Math.ceil(S.view.length / S.PS) - 1));
@@ -2296,7 +2392,8 @@
 
     qs("#vs-tb").addEventListener("change", function (e) {
       if (e.target.hasAttribute("data-f")) {
-        if (applyLearnedEdit(e.target)) { renderTable(); schedulePreview(); }
+        if (applyLearnedEdit(e.target)) { applyFilter(); schedulePreview(); }
+        else if (e.target.getAttribute("data-f") === "addr") rebuildHouseSelect();
         return;
       }
       if (e.target.hasAttribute("data-sel")) {
@@ -2307,6 +2404,46 @@
     });
 
     qs("#vs-q").addEventListener("input", function () { S.pg = 0; applyFilter(); });
+
+    // বাড়ি অনুযায়ী ফিল্টার / নির্বাচন / সাজানো — টুলবারে যোগ
+    (function () {
+      var toolsEl = qs(".vs-tools");
+      if (!toolsEl || document.getElementById("vs-house")) return;
+      var wrap = document.createElement("span");
+      wrap.className = "vs-rng";
+      wrap.innerHTML =
+        '<select id="vs-house" title="বাড়ি অনুযায়ী ভোটার দেখুন" style="width:auto;max-width:340px;padding:6px 8px"><option value="">🏠 সব বাড়ি</option></select>' +
+        '<button class="vs-btn s" id="vs-house-pick" type="button"><i class="fa-solid fa-check-double"></i> শুধু এই বাড়ি নির্বাচন</button>' +
+        '<button class="vs-btn s" id="vs-house-sort" type="button"><i class="fa-solid fa-house"></i> বাড়ি অনুযায়ী সাজান</button>';
+      toolsEl.appendChild(wrap);
+
+      document.getElementById("vs-house").addEventListener("change", function () {
+        S.house = this.value;
+        S.pg = 0;
+        applyFilter();
+      });
+
+      document.getElementById("vs-house-pick").addEventListener("click", function () {
+        if (!S.house) { showToast("আগে তালিকা থেকে একটি বাড়ি বেছে নিন।"); return; }
+        S.voters.forEach(function (v) { v.sel = false; });
+        S.view.forEach(function (v) { v.sel = true; });
+        renderTable();
+        schedulePreview();
+        showToast("✔ এই বাড়ির " + n2bn(S.view.length) + " জন ভোটার নির্বাচিত হয়েছে।");
+      });
+
+      document.getElementById("vs-house-sort").addEventListener("click", function () {
+        if (!S.voters.length) { showToast("আগে ভোটার তালিকা PDF আপলোড করুন।"); return; }
+        sortByHouse(!S.houseSorted);
+        this.innerHTML = S.houseSorted
+          ? '<i class="fa-solid fa-arrow-rotate-left"></i> আগের ক্রমে ফেরান'
+          : '<i class="fa-solid fa-house"></i> বাড়ি অনুযায়ী সাজান';
+        S.pg = 0;
+        applyFilter();
+        schedulePreview();
+        showToast(S.houseSorted ? "✔ ভোটাররা বাড়ি অনুযায়ী সাজানো হয়েছে (প্রিন্ট/PDF-ও এই ক্রমে আসবে)।" : "✔ আগের ক্রমিক ক্রমে ফেরানো হয়েছে।");
+      });
+    })();
 
     qs("#vs-all").addEventListener("click", function () {
       S.view.forEach(function (v) { v.sel = true; });
