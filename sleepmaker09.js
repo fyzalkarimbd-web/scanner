@@ -1966,6 +1966,7 @@
       qs("#vs-prog").hidden = true;
       qs("#vs-report").hidden = true;
       renderTable();
+      rebuildHouseSelect();
       schedulePreview();
       showToast("ভোটার তালিকা মুছে ফেলা হয়েছে।");
     }
@@ -2159,7 +2160,9 @@
       if (S.house && S.house !== HOUSE_NONE && !groups[S.house]) S.house = "";
       if (S.house === HOUSE_NONE && !noneCnt) S.house = "";
 
-      var html = '<option value="">' + (order.length
+      var html = !S.voters.length
+        ? '<option value="">🏠 PDF আপলোড করলে বাড়ির তালিকা এখানে আসবে</option>'
+        : '<option value="">' + (order.length
         ? "🏠 সব বাড়ি (" + n2bn(order.length) + "টি বাড়ি)"
         : "🏠 কোনো বাড়ির নাম পাওয়া যায়নি") + "</option>";
       order.forEach(function (g, i) {
@@ -2407,15 +2410,26 @@
 
     // বাড়ি অনুযায়ী ফিল্টার / নির্বাচন / সাজানো — টুলবারে যোগ
     (function () {
-      var toolsEl = qs(".vs-tools");
-      if (!toolsEl || document.getElementById("vs-house")) return;
-      var wrap = document.createElement("span");
-      wrap.className = "vs-rng";
+      // ২নং সেকশনের "স্লিপে ভোটারের যে তথ্য থাকবে" অংশের ঠিক নিচে বসবে
+      var chkEl = qs(".vs-chk");
+      if (!chkEl || document.getElementById("vs-house")) return;
+      var head = document.createElement("h4");
+      head.textContent = "বাড়ির ক্রম নং অনুযায়ী ভোটার";
+      var wrap = document.createElement("div");
+      wrap.className = "vs-chk";
+      wrap.style.alignItems = "center";
       wrap.innerHTML =
-        '<select id="vs-house" title="বাড়ি অনুযায়ী ভোটার দেখুন" style="width:auto;max-width:340px;padding:6px 8px"><option value="">🏠 সব বাড়ি</option></select>' +
+        '<select id="vs-house" title="বাড়ি অনুযায়ী ভোটার দেখুন" style="width:auto;flex:1 1 260px;max-width:440px;padding:7px 9px"><option value="">🏠 সব বাড়ি</option></select>' +
         '<button class="vs-btn s" id="vs-house-pick" type="button"><i class="fa-solid fa-check-double"></i> শুধু এই বাড়ি নির্বাচন</button>' +
         '<button class="vs-btn s" id="vs-house-sort" type="button"><i class="fa-solid fa-house"></i> বাড়ি অনুযায়ী সাজান</button>';
-      toolsEl.appendChild(wrap);
+      var hint = document.createElement("small");
+      hint.style.cssText = "display:block;color:#64748b;font-size:12px;margin-top:5px";
+      hint.textContent = "বাড়ি বেছে নিলে ৪নং টেবিলে শুধু সেই বাড়ির ভোটার দেখাবে। \"শুধু এই বাড়ি নির্বাচন\" চাপলে প্রিন্ট/PDF-এ শুধু ওই বাড়ির স্লিপ আসবে।";
+      chkEl.parentNode.insertBefore(head, chkEl.nextSibling);
+      head.parentNode.insertBefore(wrap, head.nextSibling);
+      wrap.parentNode.insertBefore(hint, wrap.nextSibling);
+
+      rebuildHouseSelect();
 
       document.getElementById("vs-house").addEventListener("change", function () {
         S.house = this.value;
